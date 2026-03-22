@@ -105,6 +105,8 @@ public:
     int SetLEDIntensity(int _intrel);
     bool testCamera(void);
     bool getCameraInitSuccessful(void);
+    void PowerResetCamera(void);
+
     void useDemoMode(void);
 
     framesize_t TextToFramesize(const char *text);

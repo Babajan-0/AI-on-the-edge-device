@@ -12,26 +12,23 @@
 #include <fstream>
 #include <iostream>
 #include <math.h>
-
-#ifdef __cplusplus
-extern "C"
-{
-#endif
 #include <dirent.h>
-#ifdef __cplusplus
-}
-#endif
-
 #include <string.h>
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <esp_timer.h>
+
 #include "../../include/defines.h"
 
 #include "ClassLogFile.h"
 
 #include "esp_vfs_fat.h"
-#include "../sdmmc_common.h"
+
+#if (ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0))
+#include <esp_private/sdmmc_common.h>
+#else
+#include <../sdmmc_common.h>
+#endif
 
 static const char *TAG = "HELPER";
 
@@ -44,6 +41,183 @@ sdmmc_csd_t SDCardCsd;
 bool SDCardIsMMC;
 
 // #define DEBUG_DETAIL_ON
+
+#if CONFIG_SOC_TEMP_SENSOR_SUPPORTED
+// The ESP32-S2/C3/S3/C2 has a built-in temperature sensor.
+// The temperature sensor module contains an 8-bit Sigma-Delta ADC and a temperature offset DAC.
+// https://github.com/espressif/esp-idf/blob/master/examples/peripherals/temperature_sensor/
+temperature_sensor_handle_t temp_handle = NULL;
+temperature_sensor_config_t temp_sensor = {
+	.range_min = -10,
+	.range_max = 80,
+	.clk_src = TEMPERATURE_SENSOR_CLK_SRC_DEFAULT,
+};
+
+void init_tempsensor(void)
+{
+	ESP_ERROR_CHECK(temperature_sensor_install(&temp_sensor, &temp_handle));
+
+	xTaskCreate(
+		[](void *pvParameters)
+		{
+			while (1)
+			{
+				// Get converted sensor data
+				float tsens_out;
+
+				// Enable temperature sensor
+				ESP_ERROR_CHECK(temperature_sensor_enable(temp_handle));
+				ESP_ERROR_CHECK(temperature_sensor_get_celsius(temp_handle, &tsens_out));
+				temp_sens_value = tsens_out;
+				// Disable the temperature sensor if it is not needed and save the power
+				ESP_ERROR_CHECK(temperature_sensor_disable(temp_handle));
+
+				vTaskDelay(pdMS_TO_TICKS(5000));
+			}
+		},
+		"tempsensor_task", 2048, NULL, 5, NULL);
+}
+
+float read_tempsensor(void)
+{
+	return temp_sens_value;
+}
+#elif CONFIG_IDF_TARGET_ESP32
+extern "C" uint8_t temprature_sens_read(void);
+float read_tempsensor(void)
+{
+	// convert Fahrenheit to Celsius (F-32) * (5/9) = degree Celsius
+	temp_sens_value = (temprature_sens_read() - 32) / 1.8;
+	return temp_sens_value;
+}
+#endif
+
+void heap_fragmentation_check(const char *_name)
+{
+	size_t free = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+	size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+
+	float fragmentation = 100 - ((float)largest / free) * 100;
+
+	ESP_LOGI(_name, " - Free: %u  Largest: %u  Fragmentation: %.2f%%", free, largest, fragmentation);
+}
+
+void mem_copy(uint8_t *_target, uint8_t *_source, int _size)
+{
+	if ((_target != nullptr) && (_source != nullptr) && (_size > 0))
+	{
+#ifdef _ESP32_PSRAM
+		uint8_t *src = _source;
+		uint8_t *dst = _target;
+		for (int i = 0; i < _size; ++i)
+		{
+			*dst++ = *src++;
+		}
+#else
+		if ((((uintptr_t)_source | (uintptr_t)_target) & 3) == 0)
+		{
+			mem_copy32(_target, _source, _size);
+		}
+		else
+		{
+			memcpy(_target, _source, _size);
+		}
+#endif
+	}
+}
+
+void mem_copy32(void *_target, const void *_source, size_t _size)
+{
+	if ((_target != nullptr) && (_source != nullptr) && (_size > 0))
+	{
+		uint32_t *d32 = (uint32_t *)_target;
+		const uint32_t *s32 = (const uint32_t *)_source;
+
+		size_t words = _size / 4;
+
+		for (size_t i = 0; i < words; i++)
+		{
+			d32[i] = s32[i];
+		}
+
+		// Restliche Bytes kopieren
+		uint8_t *d8 = (uint8_t *)(d32 + words);
+		const uint8_t *s8 = (const uint8_t *)(s32 + words);
+
+		for (size_t i = 0; i < (_size % 4); i++)
+		{
+			d8[i] = s8[i];
+		}
+	}
+}
+
+float fast_atan2(float y, float x)
+{
+	float abs_y = fabs(y) + 1e-10;
+	float r = (x - abs_y) / (x + abs_y);
+	float angle = 0.78539816339 - 0.78539816339 * r;
+	return (y < 0) ? -angle : angle;
+}
+
+double pow10_double(int pot)
+{
+	static const double pow10_table[] = {
+		1.0,
+		10.0,
+		100.0,
+		1000.0,
+		10000.0,
+		100000.0,
+		1000000.0,
+		10000000.0,
+		100000000.0,
+		1000000000.0};
+
+	if (pot >= 0 && pot < (int)(sizeof(pow10_table) / sizeof(pow10_table[0])))
+	{
+		return pow10_table[pot];
+	}
+
+	// Fallback falls pot größer ist
+	double result = 1.0;
+	for (int i = 0; i < pot; ++i)
+	{
+		result *= 10.0;
+	}
+
+	return result;
+}
+
+uint32_t pow10_int(int pot)
+{
+	// Lookup-Tabelle für kleine Exponenten 0–9
+	static const uint32_t table[] = {
+		1,		   // 10^0
+		10,		   // 10^1
+		100,	   // 10^2
+		1000,	   // 10^3
+		10000,	   // 10^4
+		100000,	   // 10^5
+		1000000,   // 10^6
+		10000000,  // 10^7
+		100000000, // 10^8
+		1000000000 // 10^9
+	};
+
+	if (pot >= 0 && pot < (int)(sizeof(table) / sizeof(table[0])))
+	{
+		return table[pot];
+	}
+
+	// Fallback für größere pot
+	uint32_t result = 1;
+	for (int i = 0; i < pot; ++i)
+	{
+		result *= 10;
+	}
+
+	return result;
+}
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 string getESPHeapInfo()
@@ -174,14 +348,6 @@ string getSDCardSectorSize()
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
-
-void memCopyGen(uint8_t *_source, uint8_t *_target, int _size)
-{
-	for (int i = 0; i < _size; ++i)
-	{
-		*(_target + i) = *(_source + i);
-	}
-}
 
 std::string FormatFileName(std::string input)
 {
@@ -641,13 +807,6 @@ string toLower(string in)
 	}
 
 	return in;
-}
-
-// CPU Temp
-extern "C" uint8_t temprature_sens_read();
-float temperatureRead()
-{
-	return (temprature_sens_read() - 32) / 1.8;
 }
 
 time_t addDays(time_t startTime, int days)
@@ -1258,7 +1417,7 @@ bool isInString(std::string &s, std::string const &toFind)
 {
 	std::size_t pos = s.find(toFind);
 
-	if (pos == std::string::npos) 
+	if (pos == std::string::npos)
 	{
 		// Not found
 		return false;
@@ -1268,11 +1427,11 @@ bool isInString(std::string &s, std::string const &toFind)
 }
 
 // from https://stackoverflow.com/a/14678800
-void replaceAll(std::string& s, const std::string& toReplace, const std::string& replaceWith)
+void replaceAll(std::string &s, const std::string &toReplace, const std::string &replaceWith)
 {
 	size_t pos = 0;
-	
-	while ((pos = s.find(toReplace, pos)) != std::string::npos) 
+
+	while ((pos = s.find(toReplace, pos)) != std::string::npos)
 	{
 		s.replace(pos, toReplace.length(), replaceWith);
 		pos += replaceWith.length();
@@ -1285,10 +1444,10 @@ bool isStringNumeric(std::string &input)
 	{
 		return false;
 	}
-    
+
 	// Replace comma with a dot
 	replaceString(input, ",", ".", false);
-	
+
 	int start = 0;
 	int punkt_existiert_schon = 0;
 

@@ -14,106 +14,16 @@
 #include <math.h>
 #include <algorithm>
 
-
 using namespace std;
 
 static const char *TAG = "C IMG BASIS";
 
-bool jpgFileTooLarge = false;   // JPG creation verfication
+bool jpgFileTooLarge = false; // JPG creation verfication
 
+// #define DEBUG_DETAIL_ON
+// #define HEAP_FRAGMENTATION_CHECK_ON
 
-//#define DEBUG_DETAIL_ON
-
-
-uint8_t * CImageBasis::RGBImageLock(int _waitmaxsec)
-{
-    if (islocked)
-    {
-        #ifdef DEBUG_DETAIL_ON   
-                ESP_LOGD(TAG, "Image is locked: sleep for: %ds", _waitmaxsec);
-        #endif
-        TickType_t xDelay;
-        xDelay = 1000 / portTICK_PERIOD_MS;
-        for (int i = 0; i <= _waitmaxsec; ++i)
-        {
-            vTaskDelay( xDelay ); 
-            if (!islocked)
-                break;
-        }
-    }
-
-    if (islocked)
-        return NULL;
-
-    return rgb_image;
-}
-
-
-void CImageBasis::RGBImageRelease()
-{
-    islocked = false;
-}
-
-
-uint8_t * CImageBasis::RGBImageGet()
-{
-    return rgb_image;
-}
-
-
-void writejpghelp(void *context, void *data, int size)
-{
-//    ESP_LOGD(TAG, "Size all: %d, size %d", ((ImageData*)context)->size, size);
-    ImageData* _zw = (ImageData*) context;
-    uint8_t *voidstart = _zw->data;
-    uint8_t *datastart = (uint8_t*) data;
-    
-    if ((_zw->size < MAX_JPG_SIZE)) {   // Abort copy to prevent buffer overflow
-        voidstart += _zw->size;
-
-        for (int i = 0; i < size; ++i)
-            *(voidstart + i) = *(datastart + i);
-
-        _zw->size += size;
-    }
-    else {
-        jpgFileTooLarge = true;
-    }
-}
-
-
-ImageData* CImageBasis::writeToMemoryAsJPG(const int quality)
-{
-    ImageData* ii = new ImageData;
-
-    RGBImageLock();
-    stbi_write_jpg_to_func(writejpghelp, ii, width, height, channels, rgb_image, quality);
-    RGBImageRelease();
-
-    if (jpgFileTooLarge) {
-        jpgFileTooLarge = false;
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "writeToMemoryAsJPG: Creation aborted! JPG size > preallocated buffer: " + std::to_string(MAX_JPG_SIZE));
-    }
-    return ii;
-}
-
-
-void CImageBasis::writeToMemoryAsJPG(ImageData* i, const int quality)
-{
-    ImageData* ii = new ImageData;
-    
-    RGBImageLock();
-    stbi_write_jpg_to_func(writejpghelp, ii, width, height, channels, rgb_image, quality);
-    RGBImageRelease();
-
-    if (jpgFileTooLarge) {
-        jpgFileTooLarge = false;
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "writeToMemoryAsJPG: Creation aborted! JPG size > preallocated buffer: " + std::to_string(MAX_JPG_SIZE));
-    }
-    memCopy((uint8_t*) ii, (uint8_t*) i, sizeof(ImageData));
-    delete ii;
-}
-
+////////////////////////////////////////////////////////////////////
 
 struct SendJPGHTTP
 {
@@ -123,633 +33,848 @@ struct SendJPGHTTP
     int size = 0;
 };
 
+////////////////////////////////////////////////////////////////////
+
+uint8_t *CImageBasis::RGBImageLock(const char *_name, int _waitmaxsec)
+{
+    if (islocked)
+    {
+        TickType_t xDelay;
+        xDelay = 1000 / portTICK_PERIOD_MS;
+        for (int i = 0; i <= _waitmaxsec; ++i)
+        {
+            vTaskDelay(xDelay);
+            if (!islocked)
+            {
+                break;
+            }
+        }
+    }
+
+    if (islocked)
+    {
+        return NULL;
+    }
+
+    islocked = true;
+    return rgb_image;
+}
+
+void CImageBasis::RGBImageRelease(const char *_name)
+{
+    islocked = false;
+}
+
+uint8_t *CImageBasis::RGBImageGet()
+{
+    return rgb_image;
+}
+
+bool CImageBasis::ImageOkay()
+{
+    return rgb_image != NULL;
+}
+
+////////////////////////////////////////////////////////////////////
+
+CImageBasis::CImageBasis(string _name)
+{
+    name = _name;
+
+    rgb_image = NULL;
+
+    width = 0;
+    height = 0;
+    channels = 0;
+
+    islocked = false;
+    externalImage = false;
+    loadedFromFile = false;
+}
+
+CImageBasis::CImageBasis(string _name, std::string _image)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. CImageBasis - start");
+#endif
+
+    name = _name;
+    filename = _image;
+
+    channels = 3;
+
+    islocked = false;
+    externalImage = false;
+    loadedFromFile = true;
+
+    if (file_size(_image.c_str()) == 0)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, _image + " is empty!");
+        return;
+    }
+
+    RGBImageLock("1. CImageBasis");
+
+    if (rgb_image != NULL)
+    {
+        stbi_image_free(rgb_image);
+        rgb_image = NULL;
+    }
+
+    rgb_image = stbi_load(_image.c_str(), &width, &height, &bpp, channels);
+    if (rgb_image == NULL)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-image: Failed to load " + _image + "! Is it corrupted?");
+        LogFile.WriteHeapInfo("CImageBasis-image");
+        RGBImageRelease("1. CImageBasis");
+        return;
+    }
+
+    RGBImageRelease("1. CImageBasis");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. CImageBasis - end");
+#endif
+}
+
+CImageBasis::CImageBasis(string _name, CImageBasis *_copyfrom)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. CImageBasis - start");
+#endif
+
+    name = _name;
+
+    width = _copyfrom->width;
+    height = _copyfrom->height;
+    channels = _copyfrom->channels;
+    bpp = _copyfrom->bpp;
+
+    islocked = false;
+    externalImage = false;
+    loadedFromFile = false;
+
+    RGBImageLock("2. CImageBasis");
+
+    size_t newMemSize = width * height * channels;
+
+    if (name == "tmpImage")
+    {
+        rgb_image = (uint8_t *)psram_reserve_shared_tmp_image_memory();
+    }
+    else
+    {
+        rgb_image = (uint8_t *)malloc_psram_heap("CImageBasis->" + name, newMemSize, MALLOC_CAP_SPIRAM);
+    }
+
+    if (rgb_image == NULL)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-Copyfrom: Can't allocate enough memory: " + std::to_string(newMemSize));
+        LogFile.WriteHeapInfo("CImageBasis-Copyfrom");
+        RGBImageRelease("2. CImageBasis");
+        return;
+    }
+
+    mem_copy(rgb_image, _copyfrom->rgb_image, newMemSize);
+
+    memsize = newMemSize;
+
+    RGBImageRelease("2. CImageBasis");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. CImageBasis - end");
+#endif
+}
+
+CImageBasis::CImageBasis(string _name, int _width, int _height, int _channels)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("3. CImageBasis - start");
+#endif
+
+    name = _name;
+
+    width = _width;
+    height = _height;
+    channels = _channels;
+    bpp = _channels;
+
+    islocked = false;
+    externalImage = false;
+    loadedFromFile = false;
+
+    RGBImageLock("3. CImageBasis");
+
+    size_t newMemSize = width * height * channels;
+
+    rgb_image = (uint8_t *)malloc_psram_heap("CImageBasis->" + name, newMemSize, MALLOC_CAP_SPIRAM);
+    if (rgb_image == NULL)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-width,height,ch: Can't allocate enough memory: " + std::to_string(newMemSize));
+        LogFile.WriteHeapInfo("CImageBasis-width,height,ch");
+        RGBImageRelease("3. CImageBasis");
+        return;
+    }
+
+    memsize = newMemSize;
+
+    RGBImageRelease("3. CImageBasis");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("3. CImageBasis - end");
+#endif
+}
+
+CImageBasis::CImageBasis(string _name, uint8_t *_rgb_image, int _channels, int _width, int _height, int _bpp)
+{
+    name = _name;
+
+    rgb_image = _rgb_image;
+
+    width = _width;
+    height = _height;
+    channels = _channels;
+    bpp = _bpp;
+
+    islocked = false;
+    externalImage = true;
+    loadedFromFile = false;
+}
+
+CImageBasis::~CImageBasis()
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("~CImageBasis - start");
+#endif
+
+    RGBImageLock("~CImageBasis");
+
+    if (!externalImage && rgb_image != nullptr)
+    {
+        // ---------------------------------------------------------------
+        // Fall 1: temporäres Bild im Shared PSRAM ("tmpImage")
+        // ---------------------------------------------------------------
+        if (name == "tmpImage")
+        {
+            psram_free_shared_temp_image_memory();
+        }
+        // ---------------------------------------------------------------
+        // Fall 2: Bild aus Datei geladen (stbi_load)
+        // ---------------------------------------------------------------
+        else if (loadedFromFile)
+        {
+            stbi_image_free(rgb_image);
+        }
+        // ---------------------------------------------------------------
+        // Fall 3: Bild im normalen PSRAM (malloc_psram_heap)
+        // ---------------------------------------------------------------
+        else if (memsize > 0)
+        {
+            free_psram_heap("CImageBasis->" + name + " (" + std::to_string(memsize) + ")", rgb_image);
+        }
+        // ---------------------------------------------------------------
+        // Sonst: kein Speicher zum Freigeben vorhanden
+        // ---------------------------------------------------------------
+
+        rgb_image = nullptr;
+    }
+
+    RGBImageRelease("~CImageBasis");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("~CImageBasis - end");
+#endif
+}
+
+////////////////////////////////////////////////////////////////////
+
+void writejpghelp(void *context, void *data, int size)
+{
+    ImageData *_ImageData = (ImageData *)context;
+
+    uint8_t *void_start = _ImageData->data;
+    uint8_t *data_start = (uint8_t *)data;
+
+    if ((_ImageData->size < MAX_JPG_SIZE))
+    {
+        // Abort copy to prevent buffer overflow
+        void_start += _ImageData->size;
+
+        for (int i = 0; i < size; ++i)
+        {
+            *(void_start + i) = *(data_start + i);
+        }
+
+        _ImageData->size += size;
+    }
+    else
+    {
+        jpgFileTooLarge = true;
+    }
+}
+
+ImageData *CImageBasis::writeToMemoryAsJPG(const int quality)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. writeToMemoryAsJPG - start");
+#endif
+
+    ImageData *_ImageData = new ImageData;
+
+    RGBImageLock("writeToMemoryAsJPG");
+    stbi_write_jpg_to_func(writejpghelp, _ImageData, width, height, channels, rgb_image, quality);
+    RGBImageRelease("writeToMemoryAsJPG");
+
+    if (jpgFileTooLarge)
+    {
+        jpgFileTooLarge = false;
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "writeToMemoryAsJPG: Creation aborted! JPG size > preallocated buffer: " + std::to_string(MAX_JPG_SIZE));
+    }
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. writeToMemoryAsJPG - end");
+#endif
+
+    return _ImageData;
+}
+
+void CImageBasis::writeToMemoryAsJPG(ImageData *_Image_Data, const int quality)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. writeToMemoryAsJPG - start");
+#endif
+
+    ImageData *_ImageData = new ImageData;
+
+    RGBImageLock("writeToMemoryAsJPG");
+    stbi_write_jpg_to_func(writejpghelp, _ImageData, width, height, channels, rgb_image, quality);
+    RGBImageRelease("writeToMemoryAsJPG");
+
+    if (jpgFileTooLarge)
+    {
+        jpgFileTooLarge = false;
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "writeToMemoryAsJPG: Creation aborted! JPG size > preallocated buffer: " + std::to_string(MAX_JPG_SIZE));
+    }
+    mem_copy((uint8_t *)_Image_Data, (uint8_t *)_ImageData, sizeof(ImageData));
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. writeToMemoryAsJPG - end");
+#endif
+
+    delete _ImageData;
+}
+
+////////////////////////////////////////////////////////////////////
 
 inline void writejpgtohttphelp(void *context, void *data, int size)
 {
-    SendJPGHTTP* _send = (SendJPGHTTP*) context;
-    if ((_send->size + size) >= HTTP_BUFFER_SENT)     // data no longer fits in buffer
+    SendJPGHTTP *_send = (SendJPGHTTP *)context;
+    if ((_send->size + size) >= HTTP_BUFFER_SENT) // data no longer fits in buffer
     {
-        if (httpd_resp_send_chunk(_send->req, _send->buf, _send->size) != ESP_OK) 
+        if (httpd_resp_send_chunk(_send->req, _send->buf, _send->size) != ESP_OK)
         {
-                    ESP_LOGE(TAG, "File sending failed!");
-                    _send->res = ESP_FAIL;  
+            ESP_LOGE(TAG, "File sending failed!");
+            _send->res = ESP_FAIL;
         }
-        _send->size = 0;      
+        _send->size = 0;
     }
-    std::memcpy((void*) (&(_send->buf[0]) + _send->size), data, size);
-    _send->size+= size;
-} 
-
+    std::memcpy((void *)(&(_send->buf[0]) + _send->size), data, size);
+    _send->size += size;
+}
 
 esp_err_t CImageBasis::SendJPGtoHTTP(httpd_req_t *_req, const int quality)
 {
-    SendJPGHTTP ii;
-    ii.req = _req;
-    ii.res = ESP_OK;
-    ii.size = 0;
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("SendJPGtoHTTP - start");
+#endif
 
-    RGBImageLock();
-    stbi_write_jpg_to_func(writejpgtohttphelp, &ii, width, height, channels, rgb_image, quality);
+    SendJPGHTTP _send;
+    _send.req = _req;
+    _send.res = ESP_OK;
+    _send.size = 0;
 
-    if (ii.size > 0)
+    RGBImageLock("SendJPGtoHTTP");
+
+    stbi_write_jpg_to_func(writejpgtohttphelp, &_send, width, height, channels, rgb_image, quality);
+
+    if (_send.size > 0)
     {
-        if (httpd_resp_send_chunk(_req, (char*) ii.buf, ii.size) != ESP_OK)             //still send the rest
+        if (httpd_resp_send_chunk(_req, (char *)_send.buf, _send.size) != ESP_OK) // still send the rest
         {
             ESP_LOGE(TAG, "File sending failed!");
-            ii.res = ESP_FAIL;  
+            _send.res = ESP_FAIL;
         }
     }
 
-    RGBImageRelease();
+    RGBImageRelease("SendJPGtoHTTP");
 
-    return ii.res;
-}  
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("SendJPGtoHTTP - end");
+#endif
 
+    return _send.res;
+}
 
-bool CImageBasis::CopyFromMemory(uint8_t* _source, int _size)
+////////////////////////////////////////////////////////////////////
+
+void CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
 {
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("LoadFromMemory - start");
+#endif
+
+    RGBImageLock("LoadFromMemory");
+
+    // ---------------------------------------------------------------
+    // Falls vorher schon ein Bild existiert, müssen wir es freigeben
+    // ---------------------------------------------------------------
+    if (rgb_image != nullptr)
+    {
+        if (loadedFromFile)
+        {
+            // Bild wurde von stbi_load oder stbi_load_from_memory geladen
+            stbi_image_free(rgb_image);
+        }
+        else if (!externalImage && memsize > 0)
+        {
+            // Bild wurde im PSRAM allokiert
+            free_psram_heap("CImageBasis->" + name + " (" + std::to_string(memsize) + ")", rgb_image);
+        }
+        rgb_image = nullptr;
+    }
+
+    // ---------------------------------------------------------------
+    // Neues Bild aus Speicher laden
+    // ---------------------------------------------------------------
+    rgb_image = stbi_load_from_memory(_buffer, len, &width, &height, &channels, STBI_rgb);
+    if (!rgb_image)
+    {
+        RGBImageRelease("LoadFromMemory");
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "stbi_load_from_memory failed");
+        return;
+    }
+
+    bpp = channels;
+    loadedFromFile = true; // Wichtig: Jetzt weiß der Destruktor, dass er stbi_image_free benutzen muss
+    externalImage = false; // Da Speicher intern von stbi_load kommt
+
+    ESP_LOGD(TAG, "Image loaded from memory: %d, %d, %d", width, height, channels);
+
+    if ((width * height * channels) == 0)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Image with size 0 loaded --> reboot to be done! "
+                                                "Check that your camera module is working and connected properly.");
+        LogFile.WriteHeapInfo("LoadFromMemory");
+        doReboot();
+    }
+
+    RGBImageRelease("LoadFromMemory");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("LoadFromMemory - end");
+#endif
+}
+
+bool CImageBasis::CopyFromMemory(uint8_t *_source, int _size)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CopyFromMemory - start");
+#endif
+
     int gr = height * width * channels;
-    if (gr != _size)            // Size does not fit
+    if (gr != _size) // Size does not fit
     {
         ESP_LOGE(TAG, "Cannot copy image from memory - sizes do not match: should be %d, but is %d", _size, gr);
         return false;
     }
 
-    RGBImageLock();
-    memCopy(_source, rgb_image, _size);
-    RGBImageRelease();
+    RGBImageLock("CopyFromMemory");
+    mem_copy(rgb_image, _source, _size);
+    RGBImageRelease("CopyFromMemory");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CopyFromMemory - end");
+#endif
 
     return true;
 }
 
+////////////////////////////////////////////////////////////////////
 
-uint8_t CImageBasis::GetPixelColor(int x, int y, int ch)
+void CImageBasis::CreateEmptyImage(int _width, int _height, int _channels)
 {
-    stbi_uc* p_source;
-    p_source = rgb_image + (channels * (y * width + x));
-    return p_source[ch];
-}
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CreateEmptyImage - start");
+#endif
 
+    bpp = _channels;
+    width = _width;
+    height = _height;
+    channels = _channels;
 
-void CImageBasis::memCopy(uint8_t* _source, uint8_t* _target, int _size)
-{
-#ifdef _ESP32_PSRAM
-    for (int i = 0; i < _size; ++i)
-        *(_target + i) = *(_source + i);
-#else
-    memcpy(_target, _source, _size);
+    RGBImageLock("CreateEmptyImage");
+
+    size_t newMemSize = width * height * channels;
+
+    rgb_image = (unsigned char *)malloc_psram_heap("CImageBasis->" + name, newMemSize, MALLOC_CAP_SPIRAM);
+    if (rgb_image == NULL)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CreateEmptyImage: Can't allocate enough memory: " + std::to_string(newMemSize));
+        LogFile.WriteHeapInfo("CreateEmptyImage");
+        RGBImageRelease("CreateEmptyImage");
+        return;
+    }
+
+    uint8_t *p_source;
+
+    for (int x = 0; x < width; ++x)
+    {
+        for (int y = 0; y < height; ++y)
+        {
+            p_source = rgb_image + (channels * (y * width + x));
+
+            for (int _channels = 0; _channels < channels; ++_channels)
+            {
+                p_source[_channels] = (uint8_t)0;
+            }
+        }
+    }
+
+    memsize = newMemSize;
+
+    RGBImageRelease("CreateEmptyImage");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CreateEmptyImage - end");
 #endif
 }
 
+void CImageBasis::EmptyImage()
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("EmptyImage - start");
+#endif
+
+    uint8_t *p_source;
+
+    RGBImageLock("EmptyImage");
+
+    for (int x = 0; x < width; ++x)
+    {
+        for (int y = 0; y < height; ++y)
+        {
+            p_source = rgb_image + (channels * (y * width + x));
+
+            for (int _channels = 0; _channels < channels; ++_channels)
+            {
+                p_source[_channels] = (uint8_t)0;
+            }
+        }
+    }
+
+    RGBImageRelease("EmptyImage");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("EmptyImage - end");
+#endif
+}
+
+////////////////////////////////////////////////////////////////////
+
+void CImageBasis::ImageSaveToFile(std::string _imageout)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("SaveToFile - start");
+#endif
+
+    string typ = getFileType(_imageout);
+
+    if ((typ == "jpg") || (typ == "JPG")) // CAUTION PROBLEMATIC IN ESP32
+    {
+        RGBImageLock("SaveToFile");
+        stbi_write_jpg(_imageout.c_str(), width, height, channels, rgb_image, 0);
+        RGBImageRelease("SaveToFile");
+    }
+
+#ifndef STBI_ONLY_JPEG
+    if ((typ == "bmp") || (typ == "BMP"))
+    {
+        RGBImageLock("SaveToFile");
+        stbi_write_bmp(_imageout.c_str(), width, height, channels, rgb_image);
+        RGBImageRelease("SaveToFile");
+    }
+#endif
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("SaveToFile - end");
+#endif
+}
+
+////////////////////////////////////////////////////////////////////
+
+uint8_t CImageBasis::GetPixelColor(int x, int y, int ch)
+{
+    if (!isInImage(x, y) || ch >= channels)
+    {
+        return 0;
+    }
+
+    return rgb_image[(y * width + x) * channels + ch];
+}
+
+void CImageBasis::setPixelColor(int x, int y, int r, int g, int b)
+{
+    if (!isInImage(x, y))
+    {
+        return;
+    }
+
+    uint8_t *p = rgb_image + (y * width + x) * channels;
+    p[0] = r;
+
+    if (channels > 2)
+    {
+        p[1] = g;
+        p[2] = b;
+    }
+}
 
 bool CImageBasis::isInImage(int x, int y)
 {
     if ((x < 0) || (x > width - 1))
+    {
         return false;
+    }
 
-    if ((y < 0) || (y > height- 1))
+    if ((y < 0) || (y > height - 1))
+    {
         return false;
+    }
 
     return true;
 }
 
-
-void CImageBasis::setPixelColor(int x, int y, int r, int g, int b)
+void CImageBasis::ImageResize(int _new_dx, int _new_dy)
 {
-    stbi_uc* p_source;
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. Resize - start");
+#endif
 
-    RGBImageLock();
-    p_source = rgb_image + (channels * (y * width + x));
-    p_source[0] = r;
-    if ( channels > 2)
+    if (width == _new_dx && height == _new_dy)
     {
-        p_source[1] = g;
-        p_source[2] = b;
-    }
-    RGBImageRelease();
-}
-
-
-void CImageBasis::drawRect(int x, int y, int dx, int dy, int r, int g, int b, int thickness)
-{
-    int zwx1, zwx2, zwy1, zwy2;
-    int _x, _y, _thick;
-
-    zwx1 = x - thickness + 1;
-    zwx2 = x + dx + thickness - 1;
-    zwy1 = y;
-    zwy2 = y;
-
-    RGBImageLock();
-
-    for (_thick = 0; _thick < thickness; _thick++)
-        for (_x = zwx1; _x <= zwx2; ++_x)
-            for (_y = zwy1; _y <= zwy2; _y++)
-                if (isInImage(_x, _y))
-                    setPixelColor(_x, _y - _thick, r, g, b);
-
-    zwx1 = x - thickness + 1;
-    zwx2 = x + dx + thickness - 1;
-    zwy1 = y + dy;
-    zwy2 = y + dy;
-    for (_thick = 0; _thick < thickness; _thick++)
-        for (_x = zwx1; _x <= zwx2; ++_x)
-            for (_y = zwy1; _y <= zwy2; _y++)
-                if (isInImage(_x, _y))
-                    setPixelColor(_x, _y + _thick, r, g, b);
-
-    zwx1 = x;
-    zwx2 = x;
-    zwy1 = y;
-    zwy2 = y + dy;
-    for (_thick = 0; _thick < thickness; _thick++)
-        for (_x = zwx1; _x <= zwx2; ++_x)
-            for (_y = zwy1; _y <= zwy2; _y++)
-                if (isInImage(_x, _y))
-                    setPixelColor(_x - _thick, _y, r, g, b);
-
-    zwx1 = x + dx;
-    zwx2 = x + dx;
-    zwy1 = y;
-    zwy2 = y + dy;
-    for (_thick = 0; _thick < thickness; _thick++)
-        for (_x = zwx1; _x <= zwx2; ++_x)
-            for (_y = zwy1; _y <= zwy2; _y++)
-                if (isInImage(_x, _y))
-                    setPixelColor(_x + _thick, _y, r, g, b);
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::drawLine(int x1, int y1, int x2, int y2, int r, int g, int b, int thickness)
-{
-    int _x, _y, _thick;
-    int _zwy1, _zwy2;
-    thickness = (thickness-1) / 2;
-
-    RGBImageLock();
-
-    for (_thick = 0; _thick <= thickness; ++_thick)
-        for (_x = x1 - _thick; _x <= x2 + _thick; ++_x)
-        {
-            if (x2 == x1)
-            {
-                _zwy1 = y1;
-                _zwy2 = y2;
-            }
-            else
-            {
-                _zwy1 = (y2 - y1) * (float)(_x - x1) / (float)(x2 - x1) + y1;
-                _zwy2 = (y2 - y1) * (float)(_x + 1 - x1) / (float)(x2 - x1) + y1;
-            }
-
-            for (_y = _zwy1 - _thick; _y <= _zwy2 + _thick; _y++)
-                if (isInImage(_x, _y))
-                    setPixelColor(_x, _y, r, g, b);
-        }
-    
-    RGBImageRelease();
-}
-
-
-void CImageBasis::drawEllipse(int x1, int y1, int radx, int rady, int r, int g, int b, int thickness)
-{
-    float deltarad, aktrad;
-    int _thick, _x, _y;
-    int rad = radx;
-
-    if (rady > radx)
-        rad = rady;
-
-    deltarad = 1 / (4 * M_PI * (rad + thickness - 1));
-
-    RGBImageLock();
-
-    for (aktrad = 0; aktrad <= (2 * M_PI); aktrad += deltarad)
-        for (_thick = 0; _thick < thickness; ++_thick)
-        {
-            _x = sin(aktrad) * (radx + _thick) + x1;
-            _y = cos(aktrad) * (rady + _thick) + y1;
-            if (isInImage(_x, _y))
-                setPixelColor(_x, _y, r, g, b);
-        }
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::drawCircle(int x1, int y1, int rad, int r, int g, int b, int thickness)
-{
-    float deltarad, aktrad;
-    int _thick, _x, _y;
-
-    deltarad = 1 / (4 * M_PI * (rad + thickness - 1));
-
-    RGBImageLock();
-
-    for (aktrad = 0; aktrad <= (2 * M_PI); aktrad += deltarad)
-        for (_thick = 0; _thick < thickness; ++_thick)
-        {
-            _x = sin(aktrad) * (rad + _thick) + x1;
-            _y = cos(aktrad) * (rad + _thick) + y1;
-            if (isInImage(_x, _y))
-                setPixelColor(_x, _y, r, g, b);
-        }
-
-    RGBImageRelease();
-}
-
-
-CImageBasis::CImageBasis(string _name)
-{
-    name = _name;
-    externalImage = false;
-    rgb_image = NULL;
-    width = 0;
-    height = 0;
-    channels = 0;    
-    islocked = false;
-}
-
-
-void CImageBasis::CreateEmptyImage(int _width, int _height, int _channels)
-{
-    bpp = _channels;
-    width = _width;
-    height = _height;
-    channels = _channels;
-
-    RGBImageLock();
-
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CreateEmptyImage");
-    #endif
-
-    memsize = width * height * channels;
-
-    rgb_image = (unsigned char*)malloc_psram_heap(std::string(TAG) + "->CImageBasis (" + name + ")", memsize, MALLOC_CAP_SPIRAM);
-
-    if (rgb_image == NULL)
-    {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CreateEmptyImage: Can't allocate enough memory: " + std::to_string(memsize));
-        LogFile.WriteHeapInfo("CreateEmptyImage");
-        RGBImageRelease();
         return;
     }
 
-    stbi_uc* p_source;    
+    size_t newMemSize = _new_dx * _new_dy * channels;
 
-    for (int x = 0; x < width; ++x)
-        for (int y = 0; y < height; ++y)
-        {
-            p_source = rgb_image + (channels * (y * width + x));
-            for (int _channels = 0; _channels < channels; ++_channels)
-                p_source[_channels] = (uint8_t) 0;
-        }
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::EmptyImage()
-{
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("EmptyImage");
-    #endif
-
-    stbi_uc* p_source;
-
-    RGBImageLock();
-
-    for (int x = 0; x < width; ++x)
-        for (int y = 0; y < height; ++y)
-        {
-            p_source = rgb_image + (channels * (y * width + x));
-            for (int _channels = 0; _channels < channels; ++_channels)
-                p_source[_channels] = (uint8_t) 0;
-        }
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::LoadFromMemory(stbi_uc *_buffer, int len)
-{
-    RGBImageLock();
-
-    if (rgb_image != NULL) {
-        stbi_image_free(rgb_image);
-        //free_psram_heap(std::string(TAG) + "->rgb_image (LoadFromMemory)", rgb_image);
-    }
-
-    rgb_image = stbi_load_from_memory(_buffer, len, &width, &height, &channels, STBI_rgb);
-    bpp = channels;
-    ESP_LOGD(TAG, "Image loaded from memory: %d, %d, %d", width, height, channels);
-    
-    if ((width * height * channels) == 0)
+    uint8_t *newImage = (uint8_t *)malloc_psram_heap("CImageBasis->" + name, newMemSize, MALLOC_CAP_SPIRAM);
+    if (!newImage)
     {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Image with size 0 loaded --> reboot to be done! "
-                "Check that your camera module is working and connected properly.");
-        LogFile.WriteHeapInfo("LoadFromMemory");
-
-        doReboot();
-    }
-    RGBImageRelease();
-}
-
-
-void CImageBasis::crop_image(unsigned short cropLeft, unsigned short cropRight, unsigned short cropTop, unsigned short cropBottom)
-{
-    unsigned int maxTopIndex = cropTop * width * channels;
-    unsigned int minBottomIndex = ((width*height) - (cropBottom * width)) * channels;
-    unsigned short maxX = width - cropRight; // In pixels
-    unsigned short newWidth = width - cropLeft - cropRight;
-    unsigned short newHeight = height - cropTop - cropBottom;
-
-    unsigned int writeIndex = 0;
-    // Loop over all bytes
-    for (int i = 0; i < width * height * channels; i += channels) {
-        // Calculate current X, Y pixel position
-        int x = (i/channels) % width;
-
-        // Crop from the top
-        if (i < maxTopIndex) { continue; }
-
-        // Crop from the bottom
-        if (i > minBottomIndex) { continue; }
-
-        // Crop from the left
-        if (x <= cropLeft) { continue; }
-
-        // Crop from the right
-        if (x > maxX) { continue; }
-
-        // If we get here, keep the pixels
-        for (int c = 0; c < channels; c++) {
-            rgb_image[writeIndex++] = rgb_image[i+c];
-        }
+        ESP_LOGE(TAG, "Resize failed: not enough PSRAM for %zu bytes", newMemSize);
+        return;
     }
 
-    // Set the new dimensions of the framebuffer for further use.
-    width = newWidth;
-    height = newHeight;
-}
+    RGBImageLock("1. Resize");
 
+    stbir_resize_uint8(rgb_image, width, height, 0, newImage, _new_dx, _new_dy, 0, channels);
 
-CImageBasis::CImageBasis(string _name, CImageBasis *_copyfrom) 
-{
-    name = _name;
-    islocked = false;
-    externalImage = false;
-    channels = _copyfrom->channels;
-    width = _copyfrom->width;
-    height = _copyfrom->height;
-    bpp = _copyfrom->bpp;
-
-    RGBImageLock();
-
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_copyfrom - Start");
-    #endif
-
-    memsize = width * height * channels;
-
-
-    if (name == "tmpImage") {
-        rgb_image = (unsigned char*)psram_reserve_shared_tmp_image_memory();
-    }
-    else {
-        rgb_image = (unsigned char*)malloc_psram_heap(std::string(TAG) + "->CImageBasis (" + name + ")", memsize, MALLOC_CAP_SPIRAM);
-    }
-
-    if (rgb_image == NULL)
+    if (!externalImage && rgb_image)
     {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-Copyfrom: Can't allocate enough memory: " + std::to_string(memsize));
-        LogFile.WriteHeapInfo("CImageBasis-Copyfrom");
-        RGBImageRelease();
-        return;
+        free_psram_heap("CImageBasis->" + name + " (" + to_string(newMemSize) + ")", rgb_image);
     }
 
-    memCopy(_copyfrom->rgb_image, rgb_image, memsize);
-    RGBImageRelease();
+    rgb_image = newImage;
+    width = _new_dx;
+    height = _new_dy;
+    memsize = newMemSize;
 
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_copyfrom - done");
-    #endif
+    RGBImageRelease("1. Resize");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("1. Resize - end");
+#endif
 }
 
-
-CImageBasis::CImageBasis(string _name, int _width, int _height, int _channels)
+void CImageBasis::ImageResize(int _new_dx, int _new_dy, CImageBasis *_target)
 {
-    name = _name;
-    islocked = false;
-    externalImage = false;
-    channels = _channels;
-    width = _width;
-    height = _height;
-    bpp = _channels;
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. Resize - start");
+#endif
 
-    RGBImageLock();
-
-     #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_width,height,ch - Start");
-    #endif
-
-    memsize = width * height * channels;
-
-    rgb_image = (unsigned char*)malloc_psram_heap(std::string(TAG) + "->CImageBasis (" + name + ")", memsize, MALLOC_CAP_SPIRAM);
-
-    if (rgb_image == NULL)
+    if (_target->width != _new_dx || _target->height != _new_dy || _target->channels != channels)
     {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-width,height,ch: Can't allocate enough memory: " + std::to_string(memsize));
-        LogFile.WriteHeapInfo("CImageBasis-width,height,ch");
-        RGBImageRelease();
+        ESP_LOGE(TAG, "Resize - Target image size mismatch!");
         return;
     }
 
-    RGBImageRelease();
+    RGBImageLock("2. Resize");
+    stbir_resize_uint8(rgb_image, width, height, 0, _target->rgb_image, _new_dx, _new_dy, 0, channels);
+    RGBImageRelease("2. Resize");
 
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_width,height,ch - done");
-    #endif
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("2. Resize - end");
+#endif
 }
-
-
-CImageBasis::CImageBasis(string _name, std::string _image)
-{
-    name = _name;
-    islocked = false;
-    channels = 3;
-    externalImage = false;
-    filename = _image;
-
-    if (file_size(_image.c_str()) == 0) {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, _image + " is empty!");
-        return;
-    }
-
-    RGBImageLock();
-
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_image - Start");
-    #endif
-
-    rgb_image = stbi_load(_image.c_str(), &width, &height, &bpp, channels);
-
-    if (rgb_image == NULL) {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CImageBasis-image: Failed to load " + _image + "! Is it corrupted?");
-        LogFile.WriteHeapInfo("CImageBasis-image");
-        RGBImageRelease();
-        return;
-    }
-    
-    RGBImageRelease();
-
-    #ifdef DEBUG_DETAIL_ON 
-        std::string zw = "CImageBasis after load " + _image;
-        ESP_LOGD(TAG, "%s", zw.c_str());
-        ESP_LOGD(TAG, "w %d, h %d, b %d, c %d", width, height, bpp, channels);
-    #endif
-
-    #ifdef DEBUG_DETAIL_ON 
-        LogFile.WriteHeapInfo("CImageBasis_image - done");
-    #endif
-}
-
-
-bool CImageBasis::ImageOkay(){
-    return rgb_image != NULL;
-}
-
-
-CImageBasis::CImageBasis(string _name, uint8_t* _rgb_image, int _channels, int _width, int _height, int _bpp)
-{
-    name = _name;
-    islocked = false;
-    rgb_image = _rgb_image;
-    channels = _channels;
-    width = _width;
-    height = _height;
-    bpp = _bpp;
-    externalImage = true;
-}
-
 
 void CImageBasis::Negative(void)
 {
-    RGBImageLock();
-
-    for (int i = 0; i < width * height * channels; i += channels) {
-        for (int c = 0; c < channels; c++) {
-            rgb_image[i+c] = 255 - rgb_image[i+c];
-        }
-    }
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::Contrast(float _contrast)  //input range [-100..100]
-{
-    stbi_uc* p_source;
-    
-    float contrast = (_contrast/100) + 1;  //convert to decimal & shift range: [0..2]
-    float intercept = 128 * (1 - contrast);
-
-    RGBImageLock();
-
-
-    for (int x = 0; x < width; ++x)
-        for (int y = 0; y < height; ++y)
-        {
-            p_source = rgb_image + (channels * (y * width + x));
-            for (int _channels = 0; _channels < channels; ++_channels)
-                p_source[_channels] = (uint8_t) std::min(255, std::max(0, (int) (p_source[_channels] * contrast + intercept)));
-        }
-
-    RGBImageRelease();
-}
-
-
-CImageBasis::~CImageBasis()
-{
-    RGBImageLock();
-
-
-    if (!externalImage) {
-        if (name == "tmpImage") { // This image should be placed in the shared part of PSRAM
-            psram_free_shared_temp_image_memory();
-        }
-        else { // All other images are much smaller and can go into the normal PSRAM region
-            //stbi_image_free(rgb_image);
-            if (memsize == 0) {
-                LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Not freeing (" + name + " as there was never PSRAM allocated for it)");
-            }
-            else {
-                free_psram_heap(std::string(TAG) + "->CImageBasis (" + name + ", " + to_string(memsize) + ")", rgb_image);
-            }
-        }
-    }
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::SaveToFile(std::string _imageout)
-{
-    string typ = getFileType(_imageout);
-
-    RGBImageLock();
-
-    if ((typ == "jpg") || (typ == "JPG"))       // CAUTION PROBLEMATIC IN ESP32
-    {
-        stbi_write_jpg(_imageout.c_str(), width, height, channels, rgb_image, 0);
-    }
- 
-#ifndef STBI_ONLY_JPEG
-    if ((typ == "bmp") || (typ == "BMP"))
-    {
-        stbi_write_bmp(_imageout.c_str(), width, height, channels, rgb_image);
-    }
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("Negative - start");
 #endif
-    RGBImageRelease();
-}
 
+    RGBImageLock("Negative");
 
-void CImageBasis::Resize(int _new_dx, int _new_dy)
-{
-    memsize = _new_dx * _new_dy * channels;
-    uint8_t* odata = (unsigned char*)malloc_psram_heap(std::string(TAG) + "->odata", memsize, MALLOC_CAP_SPIRAM);
-
-    RGBImageLock();
-
-    stbir_resize_uint8(rgb_image, width, height, 0, odata, _new_dx, _new_dy, 0, channels);
-
-    rgb_image = (unsigned char*)malloc_psram_heap(std::string(TAG) + "->CImageBasis Resize (" + name + ")", memsize, MALLOC_CAP_SPIRAM);
-    memCopy(odata, rgb_image, memsize);
-    width = _new_dx;
-    height = _new_dy;
-
-    free_psram_heap(std::string(TAG) + "->odata", odata);
-
-    RGBImageRelease();
-}
-
-
-void CImageBasis::Resize(int _new_dx, int _new_dy, CImageBasis *_target)
-{
-    if ((_target->height != _new_dy) || (_target->width != _new_dx) || (_target->channels != channels))
+    for (int i = 0; i < width * height * channels; i += channels)
     {
-        ESP_LOGE(TAG, "Resize - Target image size does not fit!");
-        return;
+        for (int c = 0; c < channels; c++)
+        {
+            rgb_image[i + c] = 255 - rgb_image[i + c];
+        }
     }
 
-    RGBImageLock();
+    RGBImageRelease("Negative");
 
-    uint8_t* odata = _target->rgb_image;
-    stbir_resize_uint8(rgb_image, width, height, 0, odata, _new_dx, _new_dy, 0, channels);
-
-    RGBImageRelease();
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("Negative - end");
+#endif
 }
 
+// input range [-100..100]
+void CImageBasis::Contrast(float _contrast)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("Contrast - start");
+#endif
+
+    float factor = (_contrast / 100.0f) + 1.0f; // convert to decimal & shift range [0..2]
+    float intercept = 128.0f * (1.0f - factor);
+
+    RGBImageLock("Contrast");
+
+    uint8_t *p = rgb_image;
+    uint8_t *end = rgb_image + width * height * channels;
+
+    while (p < end)
+    {
+        int val = int(*p * factor + intercept);
+        *p = (uint8_t)std::min(255, std::max(0, val));
+        ++p;
+    }
+
+    RGBImageRelease("Contrast");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("Contrast - end");
+#endif
+}
+
+void CImageBasis::crop_image(unsigned short cropLeft, unsigned short cropRight, unsigned short cropTop, unsigned short cropBottom)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("crop_image - start");
+#endif
+
+    int newWidth = width - cropLeft - cropRight;
+    int newHeight = height - cropTop - cropBottom;
+
+    RGBImageLock("crop_image");
+
+    uint8_t *pSrc = rgb_image + (cropTop * width + cropLeft) * channels;
+    for (int y = 0; y < newHeight; ++y)
+    {
+        memmove(rgb_image + y * newWidth * channels, pSrc + y * width * channels, newWidth * channels);
+    }
+
+    width = newWidth;
+    height = newHeight;
+
+    RGBImageRelease("crop_image");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("crop_image - end");
+#endif
+}
+
+void CImageBasis::drawLine(int x1, int y1, int x2, int y2, int r, int g, int b, int thickness)
+{
+    RGBImageLock("drawLine");
+
+    thickness = (thickness - 1) / 2;
+    int dx = abs(x2 - x1), dy = abs(y2 - y1);
+    int sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
+    int err = dx - dy, e2;
+
+    while (true)
+    {
+        for (int tx = -thickness; tx <= thickness; ++tx)
+        {
+            for (int ty = -thickness; ty <= thickness; ++ty)
+            {
+                if (isInImage(x1 + tx, y1 + ty))
+                {
+                    setPixelColor(x1 + tx, y1 + ty, r, g, b);
+                }
+            }
+        }
+
+        if (x1 == x2 && y1 == y2)
+        {
+            break;
+        }
+
+        e2 = 2 * err;
+
+        if (e2 > -dy)
+        {
+            err -= dy;
+            x1 += sx;
+        }
+
+        if (e2 < dx)
+        {
+            err += dx;
+            y1 += sy;
+        }
+    }
+
+    RGBImageRelease("drawLine");
+}
+
+void CImageBasis::drawRect(int x, int y, int dx, int dy, int r, int g, int b, int thickness)
+{
+    // Nutzt drawLine für die vier Kanten
+    for (int t = 0; t < thickness; ++t)
+    {
+        drawLine(x - t, y - t, x + dx + t, y - t, r, g, b);
+        drawLine(x - t, y + dy + t, x + dx + t, y + dy + t, r, g, b);
+        drawLine(x - t, y - t, x - t, y + dy + t, r, g, b);
+        drawLine(x + dx + t, y - t, x + dx + t, y + dy + t, r, g, b);
+    }
+}
+
+void CImageBasis::drawCircle(int cx, int cy, int rad, int r, int g, int b, int thickness)
+{
+    drawEllipse(cx, cy, rad, rad, r, g, b, thickness);
+}
+
+void CImageBasis::drawEllipse(int cx, int cy, int radx, int rady, int r, int g, int b, int thickness)
+{
+    RGBImageLock("drawEllipse");
+
+    int steps = int(2 * M_PI * std::max(radx, rady));
+    for (int t = 0; t < thickness; ++t)
+    {
+        for (int i = 0; i <= steps; ++i)
+        {
+            float a = 2 * M_PI * i / steps;
+            int x = int(cos(a) * (radx + t) + cx);
+            int y = int(sin(a) * (rady + t) + cy);
+            if (isInImage(x, y))
+            {
+                setPixelColor(x, y, r, g, b);
+            }
+        }
+    }
+
+    RGBImageRelease("drawEllipse");
+}

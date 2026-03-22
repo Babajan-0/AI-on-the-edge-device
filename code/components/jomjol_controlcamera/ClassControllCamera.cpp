@@ -35,23 +35,12 @@
 #include "ov2640_specialEffect.h"
 #include "ov2640_contrast_brightness.h"
 
-#if (ESP_IDF_VERSION_MAJOR >= 5)
-#include "soc/periph_defs.h"
-#include "esp_private/periph_ctrl.h"
-#include "soc/gpio_sig_map.h"
-#include "soc/gpio_periph.h"
-#include "soc/io_mux_reg.h"
-#include "esp_rom_gpio.h"
-#define gpio_pad_select_gpio esp_rom_gpio_pad_select_gpio
-#define gpio_matrix_in(a, b, c) esp_rom_gpio_connect_in_signal(a, b, c)
-#define gpio_matrix_out(a, b, c, d) esp_rom_gpio_connect_out_signal(a, b, c, d)
-#define ets_delay_us(a) esp_rom_delay_us(a)
-#endif
-
 CCamera Camera;
 camera_controll_config_temp_t CCstatus;
 
 static const char *TAG = "CAM";
+
+// #define HEAP_FRAGMENTATION_CHECK_ON
 
 /* Camera live stream */
 #define PART_BOUNDARY "123456789000000000000987654321"
@@ -98,7 +87,7 @@ static camera_config_t camera_config = {
     .pixel_format = PIXFORMAT_JPEG, // YUV422,GRAYSCALE,RGB565,JPEG
     .frame_size = FRAMESIZE_VGA,    // QQVGA-UXGA Do not use sizes above QVGA when not JPEG
     // .frame_size = FRAMESIZE_UXGA,    //QQVGA-UXGA Do not use sizes above QVGA when not JPEG
-    .jpeg_quality = 12,                 // 0-63 lower number means higher quality
+    .jpeg_quality = 12,                // 0-63 lower number means higher quality
     .fb_count = 1,                     // if more than one, i2s runs in continuous mode. Use only with JPEG
     .fb_location = CAMERA_FB_IN_PSRAM, /*!< The location where the frame buffer will be allocated */
     .grab_mode = CAMERA_GRAB_LATEST,   // only from new esp32cam version
@@ -116,6 +105,8 @@ CCamera::CCamera(void)
     ESP_LOGD(TAG, "CreateClassCamera");
 #endif
     CCstatus.WaitBeforePicture = 2;
+    CCstatus.ImageQuality = camera_config.jpeg_quality;
+    CCstatus.ImageFrameSize = camera_config.frame_size;
 
     ledc_init();
 }
@@ -125,9 +116,6 @@ esp_err_t CCamera::InitCam(void)
     ESP_LOGD(TAG, "Init Camera");
 
     TickType_t cam_xDelay = 100 / portTICK_PERIOD_MS;
-
-    CCstatus.ImageQuality = camera_config.jpeg_quality;
-    CCstatus.ImageFrameSize = camera_config.frame_size;
 
     // De-init in case it was already initialized
     esp_camera_deinit();
@@ -199,6 +187,36 @@ bool CCamera::testCamera(void)
     return success;
 }
 
+void CCamera::PowerResetCamera(void)
+{
+    // Use reset only if pin is available
+    if (CAM_PIN_PWDN != GPIO_NUM_NC)
+    {
+        ESP_LOGD(TAG, "Resetting camera by power down line");
+        gpio_config_t io_conf = {
+            .pin_bit_mask = 1ULL << CAM_PIN_PWDN,
+            .mode = GPIO_MODE_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE};
+        gpio_config(&io_conf);
+
+        // Kamera komplett ausschalten
+        ESP_LOGI(TAG, "Camera power down");
+        gpio_set_level(CAM_PIN_PWDN, 1);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // wieder einschalten
+        ESP_LOGI(TAG, "Camera power up");
+        gpio_set_level(CAM_PIN_PWDN, 0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    else
+    {
+        LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "No power down pin availbale to reset camera");
+    }
+}
+
 void CCamera::ledc_init(void)
 {
 #ifdef USE_PWM_LEDFLASH
@@ -249,39 +267,39 @@ esp_err_t CCamera::setSensorDatenFromCCstatus(void)
     if (s != NULL)
     {
         s->set_framesize(s, CCstatus.ImageFrameSize);
-		
+
         // s->set_contrast(s, CCstatus.ImageContrast);     // -2 to 2
         // s->set_brightness(s, CCstatus.ImageBrightness); // -2 to 2
         SetCamContrastBrightness(s, CCstatus.ImageContrast, CCstatus.ImageBrightness);
-		
+
         s->set_saturation(s, CCstatus.ImageSaturation); // -2 to 2
 
         s->set_quality(s, CCstatus.ImageQuality); // 0 - 63
-		
+
         // s->set_gainceiling(s, CCstatus.ImageGainceiling); // Image gain (GAINCEILING_x2, x4, x8, x16, x32, x64 or x128)
         SetCamGainceiling(s, CCstatus.ImageGainceiling);
-		
+
         s->set_gain_ctrl(s, CCstatus.ImageAgc);     // 0 = disable , 1 = enable
         s->set_exposure_ctrl(s, CCstatus.ImageAec); // 0 = disable , 1 = enable
-        s->set_hmirror(s, CCstatus.ImageHmirror); // 0 = disable , 1 = enable
-        s->set_vflip(s, CCstatus.ImageVflip);     // 0 = disable , 1 = enable
-		
-        s->set_whitebal(s, CCstatus.ImageAwb);     // 0 = disable , 1 = enable
-        s->set_aec2(s, CCstatus.ImageAec2);       // 0 = disable , 1 = enable
+        s->set_hmirror(s, CCstatus.ImageHmirror);   // 0 = disable , 1 = enable
+        s->set_vflip(s, CCstatus.ImageVflip);       // 0 = disable , 1 = enable
+
+        s->set_whitebal(s, CCstatus.ImageAwb);       // 0 = disable , 1 = enable
+        s->set_aec2(s, CCstatus.ImageAec2);          // 0 = disable , 1 = enable
         s->set_aec_value(s, CCstatus.ImageAecValue); // 0 to 1200
         // s->set_special_effect(s, CCstatus.ImageSpecialEffect); // 0 to 6 (0 - No Effect, 1 - Negative, 2 - Grayscale, 3 - Red Tint, 4 - Green Tint, 5 - Blue Tint, 6 - Sepia)
         SetCamSpecialEffect(s, CCstatus.ImageSpecialEffect);
-        s->set_wb_mode(s, CCstatus.ImageWbMode);               // 0 to 4 - if awb_gain enabled (0 - Auto, 1 - Sunny, 2 - Cloudy, 3 - Office, 4 - Home)
-        s->set_ae_level(s, CCstatus.ImageAeLevel);   // -2 to 2
-		
-        s->set_dcw(s, CCstatus.ImageDcw); // 0 = disable , 1 = enable
-        s->set_bpc(s, CCstatus.ImageBpc); // 0 = disable , 1 = enable
-        s->set_wpc(s, CCstatus.ImageWpc); // 0 = disable , 1 = enable
+        s->set_wb_mode(s, CCstatus.ImageWbMode);   // 0 to 4 - if awb_gain enabled (0 - Auto, 1 - Sunny, 2 - Cloudy, 3 - Office, 4 - Home)
+        s->set_ae_level(s, CCstatus.ImageAeLevel); // -2 to 2
+
+        s->set_dcw(s, CCstatus.ImageDcw);          // 0 = disable , 1 = enable
+        s->set_bpc(s, CCstatus.ImageBpc);          // 0 = disable , 1 = enable
+        s->set_wpc(s, CCstatus.ImageWpc);          // 0 = disable , 1 = enable
         s->set_awb_gain(s, CCstatus.ImageAwbGain); // 0 = disable , 1 = enable
-        s->set_agc_gain(s, CCstatus.ImageAgcGain);   // 0 to 30
-		
+        s->set_agc_gain(s, CCstatus.ImageAgcGain); // 0 to 30
+
         s->set_raw_gma(s, CCstatus.ImageRawGma); // 0 = disable , 1 = enable
-        s->set_lenc(s, CCstatus.ImageLenc);         // 0 = disable , 1 = enable
+        s->set_lenc(s, CCstatus.ImageLenc);      // 0 = disable , 1 = enable
 
         // s->set_sharpness(s, CCstatus.ImageSharpness);   // auto-sharpness is not officially supported, default to 0
         SetCamSharpness(CCstatus.ImageAutoSharpness, CCstatus.ImageSharpness);
@@ -307,33 +325,33 @@ esp_err_t CCamera::getSensorDatenToCCstatus(void)
         CCstatus.CamSensor_id = s->id.PID;
 
         CCstatus.ImageFrameSize = (framesize_t)s->status.framesize;
-		
+
         CCstatus.ImageContrast = s->status.contrast;
         CCstatus.ImageBrightness = s->status.brightness;
         CCstatus.ImageSaturation = s->status.saturation;
-		
+
         CCstatus.ImageQuality = s->status.quality;
-		
+
         CCstatus.ImageGainceiling = (gainceiling_t)s->status.gainceiling;
 
         CCstatus.ImageAgc = s->status.agc;
         CCstatus.ImageAec = s->status.aec;
         CCstatus.ImageHmirror = s->status.hmirror;
         CCstatus.ImageVflip = s->status.vflip;
-		
+
         CCstatus.ImageAwb = s->status.awb;
         CCstatus.ImageAec2 = s->status.aec2;
         CCstatus.ImageAecValue = s->status.aec_value;
         CCstatus.ImageSpecialEffect = s->status.special_effect;
         CCstatus.ImageWbMode = s->status.wb_mode;
         CCstatus.ImageAeLevel = s->status.ae_level;
-		
+
         CCstatus.ImageDcw = s->status.dcw;
         CCstatus.ImageBpc = s->status.bpc;
         CCstatus.ImageWpc = s->status.wpc;
         CCstatus.ImageAwbGain = s->status.awb_gain;
         CCstatus.ImageAgcGain = s->status.agc_gain;
-		
+
         CCstatus.ImageRawGma = s->status.raw_gma;
         CCstatus.ImageLenc = s->status.lenc;
 
@@ -351,8 +369,8 @@ esp_err_t CCamera::getSensorDatenToCCstatus(void)
 // on the OV5640, gainceiling must be set with the real value (x2>>>gainceilingLevel = 2, .... x128>>>gainceilingLevel = 128)
 int CCamera::SetCamGainceiling(sensor_t *s, gainceiling_t gainceilingLevel)
 {
-	int ret = 0;
-		
+    int ret = 0;
+
     if (CCstatus.CamSensor_id == OV2640_PID)
     {
         ret = s->set_gainceiling(s, gainceilingLevel); // Image gain (GAINCEILING_x2, x4, x8, x16, x32, x64 or x128)
@@ -635,6 +653,9 @@ static size_t jpg_encode_stream(void *arg, size_t index, const void *data, size_
 
 esp_err_t CCamera::CaptureToBasisImage(CImageBasis *_Image, int delay)
 {
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToBasisImage - start");
+#endif
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("CaptureToBasisImage - Start");
 #endif
@@ -677,15 +698,14 @@ esp_err_t CCamera::CaptureToBasisImage(CImageBasis *_Image, int delay)
         loadNextDemoImage(fb);
     }
 
-    CImageBasis *_zwImage = new CImageBasis("zwImage");
-
-    if (_zwImage)
+    CImageBasis *_tmpImage = new CImageBasis("tmpImage");
+    if (_tmpImage)
     {
-        _zwImage->LoadFromMemory(fb->buf, fb->len);
+        _tmpImage->ImageLoadFromMemory(fb->buf, fb->len);
     }
     else
     {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CaptureToBasisImage: Can't allocate _zwImage");
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "CaptureToBasisImage: Can't allocate tmpImage");
     }
 
     esp_camera_fb_return(fb);
@@ -701,27 +721,24 @@ esp_err_t CCamera::CaptureToBasisImage(CImageBasis *_Image, int delay)
         LightOnOff(false); // Flash-LED off
     }
 
-    //    TickType_t xDelay = 1000 / portTICK_PERIOD_MS;
-    //    vTaskDelay( xDelay );  // wait for power to recover
-
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("CaptureToBasisImage - After LoadFromMemory");
 #endif
 
-    if (_zwImage == NULL)
+    if (_tmpImage == NULL)
     {
         return ESP_OK;
     }
 
-    stbi_uc *p_target;
-    stbi_uc *p_source;
+    uint8_t *p_target;
+    uint8_t *p_source;
     int channels = 3;
     int width = CCstatus.ImageWidth;
     int height = CCstatus.ImageHeight;
 
 #ifdef DEBUG_DETAIL_ON
     std::string _zw = "Targetimage: " + std::to_string((int)_Image->rgb_image) + " Size: " + std::to_string(_Image->width) + ", " + std::to_string(_Image->height);
-    _zw = _zw + " _zwImage: " + std::to_string((int)_zwImage->rgb_image) + " Size: " + std::to_string(_zwImage->width) + ", " + std::to_string(_zwImage->height);
+    _zw = _zw + " _tmpImage: " + std::to_string((int)_tmpImage->rgb_image) + " Size: " + std::to_string(_tmpImage->width) + ", " + std::to_string(_tmpImage->height);
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, _zw);
 #endif
 
@@ -730,7 +747,7 @@ esp_err_t CCamera::CaptureToBasisImage(CImageBasis *_Image, int delay)
         for (int y = 0; y < height; ++y)
         {
             p_target = _Image->rgb_image + (channels * (y * width + x));
-            p_source = _zwImage->rgb_image + (channels * (y * width + x));
+            p_source = _tmpImage->rgb_image + (channels * (y * width + x));
 
             for (int c = 0; c < channels; c++)
             {
@@ -739,18 +756,22 @@ esp_err_t CCamera::CaptureToBasisImage(CImageBasis *_Image, int delay)
         }
     }
 
-    delete _zwImage;
+    delete _tmpImage;
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("CaptureToBasisImage - Done");
 #endif
-
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToBasisImage - end");
+#endif
     return ESP_OK;
 }
 
 esp_err_t CCamera::CaptureToFile(std::string nm, int delay)
 {
-    string ftype;
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToFile - start");
+#endif
 
     LEDOnOff(true); // Status-LED on
 
@@ -788,7 +809,7 @@ esp_err_t CCamera::CaptureToFile(std::string nm, int delay)
     ESP_LOGD(TAG, "Save Camera to: %s", nm.c_str());
 #endif
 
-    ftype = toUpper(getFileType(nm));
+    std::string ftype = toUpper(getFileType(nm));
 
 #ifdef DEBUG_DETAIL_ON
     ESP_LOGD(TAG, "Filetype: %s", ftype.c_str());
@@ -848,11 +869,18 @@ esp_err_t CCamera::CaptureToFile(std::string nm, int delay)
         LightOnOff(false); // Flash-LED off
     }
 
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToFile - end");
+#endif
     return ESP_OK;
 }
 
 esp_err_t CCamera::CaptureToHTTP(httpd_req_t *req, int delay)
 {
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToHTTP - start");
+#endif
+
     esp_err_t res = ESP_OK;
     size_t fb_len = 0;
     int64_t fr_start = esp_timer_get_time();
@@ -928,11 +956,18 @@ esp_err_t CCamera::CaptureToHTTP(httpd_req_t *req, int delay)
         LightOnOff(false); // Flash-LED off
     }
 
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToHTTP - end");
+#endif
     return res;
 }
 
 esp_err_t CCamera::CaptureToStream(httpd_req_t *req, bool FlashlightOn)
 {
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToStream - start");
+#endif
+
     esp_err_t res = ESP_OK;
     size_t fb_len = 0;
     int64_t fr_start;
@@ -954,8 +989,6 @@ esp_err_t CCamera::CaptureToStream(httpd_req_t *req, bool FlashlightOn)
         LEDOnOff(true);   // Status-LED on
         LightOnOff(true); // Flash-LED on
     }
-
-    // httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");  //stream is blocking web interface, only serving to local
 
     httpd_resp_set_type(req, _STREAM_CONTENT_TYPE);
     httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
@@ -1017,6 +1050,9 @@ esp_err_t CCamera::CaptureToStream(httpd_req_t *req, bool FlashlightOn)
 
     LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Live stream stopped");
 
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("CaptureToStream - end");
+#endif
     return res;
 }
 
