@@ -6,6 +6,9 @@ on:
     release:
         types: [released] # Only trigger on published releases (not drafts or pre-released)
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
 #########################################################################################
 ## Build Firmware
