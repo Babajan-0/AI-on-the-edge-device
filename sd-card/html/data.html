@@ -68,11 +68,13 @@
           </div>
     </body>
 
-    <script>  
+    <script type="text/javascript">
+	    var domainname = getDomainname();
+		
         function reload() {
             document.getElementById('data').innerHTML += "<br><b>Reloading...<b><br><br>";
             window.scrollBy(0,document.body.scrollHeight);
-            funcRequest(getDomainname() + '/data');
+            funcRequest(domainname + '/data');
         } 
 
         async function funcRequest(url){
@@ -95,7 +97,7 @@
             });
         }
 
-        funcRequest(getDomainname() + '/data');
+        funcRequest(domainname + '/data');
 
     </script>
 </html>

@@ -243,7 +243,6 @@ long CTfLiteClass::GetFileSize(std::string filename)
   long rc = -1;
 
   FILE *pFile = fopen(filename.c_str(), "rb"); // previously only "rb
-
   if (pFile != NULL)
   {
     rc = stat(filename.c_str(), &stat_buf);
@@ -281,7 +280,6 @@ bool CTfLiteClass::ReadFileToModel(std::string _fn)
   if (modelfile != NULL)
   {
     FILE *pFile = fopen(_fn.c_str(), "rb"); // previously only "rb
-
     if (pFile != NULL)
     {
       fread(modelfile, 1, size, pFile);

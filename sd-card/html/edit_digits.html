@@ -206,7 +206,7 @@
         drag = false,
         aktindex = 0,
         ROIInfo,
-        cofcat,
+        category,
         param,
         _roialt = "dig",
         enhanceCon = false,
@@ -217,7 +217,7 @@
         domainname = getDomainname();
 
     function doReboot() {
-        var stringota = getDomainname() + "/reboot";
+        var stringota = domainname + "/reboot";
         window.location = stringota;
         window.location.href = stringota;
         window.location.assign(stringota);
@@ -239,7 +239,7 @@
 		
         sah1(document.getElementById("div1"), !isEnabled);
 
-        cofcat["Digits"]["enabled"] = isEnabled;
+        category["Digits"]["enabled"] = isEnabled;
         document.getElementById("saveroi").disabled = false;
                 
         if (isEnabled) {
@@ -371,7 +371,7 @@
 
     function SaveToConfig() {
         // _zwcat = getConfigCategory();
-        cofcat["Digits"]["enabled"] = document.getElementById("Category_Digits_enabled").checked;
+        category["Digits"]["enabled"] = document.getElementById("Category_Digits_enabled").checked;
         WriteConfigININew();
         SaveConfigToServer(domainname);
         UpdateROIs();
@@ -423,7 +423,7 @@
         ROIInfo = getROIInfo("digit", _number);
         // _catzw = getConfigCategory();
 
-        if (cofcat["Digits"]["enabled"] == false)  {
+        if (category["Digits"]["enabled"] == false)  {
             document.getElementById("Category_Digits_enabled").checked = false;
             EnDisableDigits();
             firework.launch('Digit ROI processing is disabled. Activate with checkbox if needed', 'warning', 10000);
@@ -569,16 +569,15 @@
     
     function init() {
         openDescription();
-        domainname = getDomainname();
-		
-		if (!loadConfig(domainname)) {
+
+        if (!loadConfig(domainname)) {
 			firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
 			return;
-		}
+        }
 		
         ParseConfig();
-        param = getConfigParameters(); 
-        cofcat = getConfigCategory();
+        param = getConfigParameters();
+        category = getConfigCategory();
 		
         canvas.addEventListener('mousedown', mouseDown, false);
         canvas.addEventListener('mouseup', mouseUp, false);

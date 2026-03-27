@@ -12,7 +12,7 @@
 #include "esp_sleep.h"
 #include "esp_netif_sntp.h"
 
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "ClassLogFile.h"
 
@@ -182,15 +182,15 @@ std::string getServerName(void)
 {
     char buf[100];
 
-    if (sntp_getservername(0))
+    if (esp_sntp_getservername(0))
     {
-        snprintf(buf, sizeof(buf), "%s", sntp_getservername(0));
+        snprintf(buf, sizeof(buf), "%s", esp_sntp_getservername(0));
         return std::string(buf);
     }
     else
-    { 
+    {
         // we have either IPv4 or IPv6 address
-        ip_addr_t const *ip = sntp_getserver(0);
+        ip_addr_t const *ip = esp_sntp_getserver(0);
         if (ipaddr_ntoa_r(ip, buf, sizeof(buf)) != NULL)
         {
             return std::string(buf);
@@ -222,9 +222,7 @@ bool setupTime()
     bool eof = false;
 
     /* Load config from config file */
-    while ((!configFile.GetNextParagraph(line, disabledLine, eof) ||
-            (line.compare("[System]") != 0)) &&
-           !eof)
+    while ((!configFile.GetNextParagraph(line, disabledLine, eof) || (line.compare("[System]") != 0)) && !eof)
     {
     }
     if (eof)
@@ -237,10 +235,9 @@ bool setupTime()
         return false;
     }
 
-    while (configFile.getNextLine(&line, disabledLine, eof) &&
-           !configFile.isNewParagraph(line))
+    while (configFile.getNextLine(&line, disabledLine, eof) && !configFile.isNewParagraph(line))
     {
-        splitted = ZerlegeZeile(line, "=");
+        splitted = SplitLine(line, "=");
 
         if (toUpper(splitted[0]) == "TIMEZONE")
         {

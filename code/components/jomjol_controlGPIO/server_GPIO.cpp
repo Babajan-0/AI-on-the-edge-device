@@ -12,7 +12,7 @@
 #include <sys/stat.h>
 #include <vector>
 
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "server_GPIO.h"
 
@@ -27,7 +27,7 @@
 
 #include "basic_auth.h"
 
-static const char *TAG = "GPIO";
+static const char *TAG = "GpioPin";
 QueueHandle_t gpio_queue_handle = NULL;
 
 GpioPin::GpioPin(gpio_num_t gpio, const char *name, gpio_pin_mode_t mode, gpio_int_type_t interruptType, uint8_t dutyResolution, std::string mqttTopic, bool httpEnable)
@@ -385,7 +385,7 @@ bool GpioHandler::readConfig()
     bool registerISR = false;
     while (configFile.getNextLine(&line, disabledLine, eof) && !configFile.isNewParagraph(line))
     {
-        splitted = ZerlegeZeile(line);
+        splitted = SplitLine(line);
         // const std::regex pieces_regex("IO([0-9]{1,2})");
         // std::smatch pieces_match;
         // if (std::regex_match(splitted[0], pieces_match, pieces_regex) && (pieces_match.size() == 2))

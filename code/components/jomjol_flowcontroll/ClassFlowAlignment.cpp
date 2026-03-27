@@ -8,43 +8,49 @@
 
 #include "ClassLogFile.h"
 #include "psram.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
-static const char *TAG = "ALIGN";
+static const char *TAG = "ClassFlowAlignment";
 
 // #define DEBUG_DETAIL_ON
 
 void ClassFlowAlignment::SetInitialParameter(void)
 {
-    initialrotate = 0;
     anz_ref = 0;
-    use_antialiasing = false;
+
+    initialrotate = 0.0f;
     initialflip = false;
+    use_antialiasing = true;
+
     SaveAllFiles = false;
     namerawimage = "/sdcard/img_tmp/raw.jpg";
     FileStoreRefAlignment = "/sdcard/config/align.txt";
-    ListFlowControll = NULL;
+
+    ListFlowControl = NULL;
     AlignAndCutImage = NULL;
+
     ImageBasis = NULL;
     ImageTMP = NULL;
 #ifdef ALGROI_LOAD_FROM_MEM_AS_JPG
     AlgROI = (ImageData *)malloc_psram_heap("ClassFlowAlignment->AlgROI", sizeof(ImageData), MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
 #endif
+
     previousElement = NULL;
+    SAD_criteria = 0.05f;
+
     disabled = false;
-    SAD_criteria = 0.05;
 }
 
 ClassFlowAlignment::ClassFlowAlignment(std::vector<ClassFlow *> *lfc)
 {
     SetInitialParameter();
-    ListFlowControll = lfc;
+    ListFlowControl = lfc;
 
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowTakeImage") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowTakeImage") == 0)
         {
-            ImageBasis = ((ClassFlowTakeImage *)(*ListFlowControll)[i])->rawImage;
+            ImageBasis = ((ClassFlowTakeImage *)(*ListFlowControl)[i])->rawImage;
         }
     }
 
@@ -58,114 +64,119 @@ ClassFlowAlignment::ClassFlowAlignment(std::vector<ClassFlow *> *lfc)
 
 bool ClassFlowAlignment::ReadParameter(FILE *pfile, string &aktparamgraph)
 {
-    std::vector<string> splitted;
-    int suchex = 40;
-    int suchey = 40;
-    int alg_algo = 0; // default=0; 1 =HIGHACCURACY; 2= FAST; 3= OFF //add disable aligment algo |01.2023
-
     aktparamgraph = trim(aktparamgraph);
-
     if (aktparamgraph.size() == 0)
     {
-        if (!this->GetNextParagraph(pfile, aktparamgraph))
+        if (!GetNextParagraph(pfile, aktparamgraph))
         {
             return false;
         }
     }
 
-    if (aktparamgraph.compare("[Alignment]") != 0)
+    if (toUpper(aktparamgraph).compare("[ALIGNMENT]") != 0)
     {
         // Paragraph does not fit Alignment
         return false;
     }
 
-    while (this->getNextLine(pfile, &aktparamgraph) && !this->isNewParagraph(aktparamgraph))
+    int search_x = 40;
+    int search_y = 40;
+    float search_a = 15.0f;
+    int alg_algo = 0; // default=0; 1 =HIGHACCURACY; 2= FAST; 3= OFF //add disable aligment algo |01.2023
+
+    std::vector<string> splitted;
+
+    while (getNextLine(pfile, &aktparamgraph) && !isNewParagraph(aktparamgraph))
     {
-        splitted = ZerlegeZeile(aktparamgraph);
+        splitted = SplitLine(aktparamgraph);
+        if (splitted.size() > 1)
+        {
+            std::string _param = toUpper(splitted[0]);
+            std::string _value = splitted[1];
 
-        if ((toUpper(splitted[0]) == "FLIPIMAGESIZE") && (splitted.size() > 1))
-        {
-            initialflip = alphanumericToBoolean(splitted[1]);
-        }
-        else if (((toUpper(splitted[0]) == "initialrotate") || (toUpper(splitted[0]) == "INITIALROTATE")) && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
+            if (_param == "FLIPIMAGESIZE")
             {
-                this->initialrotate = std::stod(splitted[1]);
+                initialflip = alphanumericToBoolean(_value);
             }
-        }
-        else if ((toUpper(splitted[0]) == "SEARCHFIELDX") && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
+            else if (_param == "INITIALROTATE")
             {
-                suchex = std::stod(splitted[1]);
+                if (isStringNumeric(_value))
+                {
+                    initialrotate = std::stod(_value);
+                }
             }
-        }
-        else if ((toUpper(splitted[0]) == "SEARCHFIELDY") && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
+            else if (_param == "SEARCHFIELDX")
             {
-                suchey = std::stod(splitted[1]);
+                if (isStringNumeric(_value))
+                {
+                    search_x = std::stoi(_value);
+                }
             }
-        }
-        else if ((toUpper(splitted[0]) == "ANTIALIASING") && (splitted.size() > 1))
-        {
-            use_antialiasing = alphanumericToBoolean(splitted[1]);
-        }
-        else if ((splitted.size() == 3) && (anz_ref < 2))
-        {
-            if ((isStringNumeric(splitted[1])) && (isStringNumeric(splitted[2])))
+            else if (_param == "SEARCHFIELDY")
             {
-                References[anz_ref].image_file = FormatFileName("/sdcard" + splitted[0]);
-                References[anz_ref].target_x = std::stod(splitted[1]);
-                References[anz_ref].target_y = std::stod(splitted[2]);
-                anz_ref++;
+                if (isStringNumeric(_value))
+                {
+                    search_y = std::stoi(_value);
+                }
             }
-            else
+            else if (_param == "SEARCHFIELDA")
             {
-                References[anz_ref].image_file = FormatFileName("/sdcard" + splitted[0]);
-                References[anz_ref].target_x = 10;
-                References[anz_ref].target_y = 10;
-                anz_ref++;
+                if (isStringNumeric(_value))
+                {
+                    search_a = std::stof(_value);
+                }
             }
-        }
-
-        else if ((toUpper(splitted[0]) == "SAVEALLFILES") && (splitted.size() > 1))
-        {
-            SaveAllFiles = alphanumericToBoolean(splitted[1]);
-        }
-        else if ((toUpper(splitted[0]) == "ALIGNMENTALGO") && (splitted.size() > 1))
-        {
-#ifdef DEBUG_DETAIL_ON
-            std::string zw2 = "Alignment mode selected: " + splitted[1];
-            LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, zw2);
-#endif
-            if (toUpper(splitted[1]) == "HIGHACCURACY")
+            else if (_param == "ANTIALIASING")
             {
-                alg_algo = 1;
+                use_antialiasing = alphanumericToBoolean(_value);
             }
-            if (toUpper(splitted[1]) == "FAST")
+            else if (_param == "SAVEALLFILES")
             {
-                alg_algo = 2;
+                SaveAllFiles = alphanumericToBoolean(_value);
             }
-            if (toUpper(splitted[1]) == "OFF")
+            else if (_param == "ALIGNMENTALGO")
             {
-                // no align algo if set to 3 = off => no draw ref //add disable aligment algo |01.2023
-                alg_algo = 3;
+                if (toUpper(_value) == "HIGHACCURACY")
+                {
+                    alg_algo = 1;
+                }
+                if (toUpper(_value) == "FAST")
+                {
+                    alg_algo = 2;
+                }
+                if (toUpper(_value) == "OFF")
+                {
+                    // no align algo if set to 3 = off => no draw ref //add disable aligment algo |01.2023
+                    alg_algo = 3;
+                }
+            }
+            else if ((splitted.size() == 3) && (anz_ref < 2))
+            {
+                if ((isStringNumeric(splitted[1])) && (isStringNumeric(splitted[2])))
+                {
+                    References[anz_ref].image_file = FormatFileName("/sdcard" + splitted[0]);
+                    References[anz_ref].target_x = std::stod(splitted[1]);
+                    References[anz_ref].target_y = std::stod(splitted[2]);
+                    anz_ref++;
+                }
+                else
+                {
+                    References[anz_ref].image_file = FormatFileName("/sdcard" + splitted[0]);
+                    References[anz_ref].target_x = 10;
+                    References[anz_ref].target_y = 10;
+                    anz_ref++;
+                }
             }
         }
     }
 
     for (int i = 0; i < anz_ref; ++i)
     {
-        References[i].search_x = suchex;
-        References[i].search_y = suchey;
-        References[i].fastalg_SAD_criteria = SAD_criteria;
+        References[i].search_x = search_x;
+        References[i].search_y = search_y;
+        References[i].search_a = search_a;
+        References[i].fastalg.SAD_criteria = SAD_criteria;
         References[i].alignment_algo = alg_algo;
-#ifdef DEBUG_DETAIL_ON
-        std::string zw2 = "Alignment mode written: " + std::to_string(alg_algo);
-        LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, zw2);
-#endif
     }
 
     // no align algo if set to 3 = off => no draw ref //add disable aligment algo |01.2023
@@ -179,9 +190,7 @@ bool ClassFlowAlignment::ReadParameter(FILE *pfile, string &aktparamgraph)
 
 string ClassFlowAlignment::getHTMLSingleStep(string host)
 {
-    string result;
-
-    result = "<p>Rotated Image: </p> <p><img src=\"" + host + "/img_tmp/rot.jpg\"></p>\n";
+    string result = "<p>Rotated Image: </p> <p><img src=\"" + host + "/img_tmp/rot.jpg\"></p>\n";
     result = result + "<p>Found Alignment: </p> <p><img src=\"" + host + "/img_tmp/rot_roi.jpg\"></p>\n";
     result = result + "<p>Aligned Image: </p> <p><img src=\"" + host + "/img_tmp/alg.jpg\"></p>\n";
     return result;
@@ -263,6 +272,7 @@ bool ClassFlowAlignment::doFlow(string time)
     // no align algo if set to 3 = off //add disable aligment algo |01.2023
     if (References[0].alignment_algo != 3)
     {
+        // if (!AlignAndCutImage->ImageAlignTest(&References[0], &References[1], use_antialiasing))
         if (!AlignAndCutImage->ImageAlign(&References[0], &References[1], use_antialiasing))
         {
             SaveReferenceAlignmentValues();
@@ -305,10 +315,9 @@ bool ClassFlowAlignment::doFlow(string time)
 
 void ClassFlowAlignment::SaveReferenceAlignmentValues()
 {
-    FILE *pFile;
     std::string zwtime, zwvalue;
 
-    pFile = fopen(FileStoreRefAlignment.c_str(), "w");
+    FILE *pFile = fopen(FileStoreRefAlignment.c_str(), "w");
 
     if (strlen(zwtime.c_str()) == 0)
     {
@@ -326,15 +335,15 @@ void ClassFlowAlignment::SaveReferenceAlignmentValues()
     fputs(zwtime.c_str(), pFile);
     fputs("\n", pFile);
 
-    zwvalue = std::to_string(References[0].fastalg_x) + "\t" + std::to_string(References[0].fastalg_y);
-    zwvalue = zwvalue + "\t" + std::to_string(References[0].fastalg_SAD) + "\t" + std::to_string(References[0].fastalg_min);
-    zwvalue = zwvalue + "\t" + std::to_string(References[0].fastalg_max) + "\t" + std::to_string(References[0].fastalg_avg);
+    zwvalue = std::to_string(References[0].fastalg.x) + "\t" + std::to_string(References[0].fastalg.y);
+    zwvalue = zwvalue + "\t" + std::to_string(References[0].fastalg.SAD) + "\t" + std::to_string(References[0].fastalg.min);
+    zwvalue = zwvalue + "\t" + std::to_string(References[0].fastalg.max) + "\t" + std::to_string(References[0].fastalg.avg);
     fputs(zwvalue.c_str(), pFile);
     fputs("\n", pFile);
 
-    zwvalue = std::to_string(References[1].fastalg_x) + "\t" + std::to_string(References[1].fastalg_y);
-    zwvalue = zwvalue + "\t" + std::to_string(References[1].fastalg_SAD) + "\t" + std::to_string(References[1].fastalg_min);
-    zwvalue = zwvalue + "\t" + std::to_string(References[1].fastalg_max) + "\t" + std::to_string(References[1].fastalg_avg);
+    zwvalue = std::to_string(References[1].fastalg.x) + "\t" + std::to_string(References[1].fastalg.y);
+    zwvalue = zwvalue + "\t" + std::to_string(References[1].fastalg.SAD) + "\t" + std::to_string(References[1].fastalg.min);
+    zwvalue = zwvalue + "\t" + std::to_string(References[1].fastalg.max) + "\t" + std::to_string(References[1].fastalg.avg);
     fputs(zwvalue.c_str(), pFile);
     fputs("\n", pFile);
 
@@ -343,39 +352,36 @@ void ClassFlowAlignment::SaveReferenceAlignmentValues()
 
 bool ClassFlowAlignment::LoadReferenceAlignmentValues(void)
 {
-    FILE *pFile;
-    char zw[1024];
-    string zwvalue;
-    std::vector<string> splitted;
-
-    pFile = fopen(FileStoreRefAlignment.c_str(), "r");
-
+    FILE *pFile = fopen(FileStoreRefAlignment.c_str(), "r");
     if (pFile == NULL)
     {
         return false;
     }
 
+    char zw[1024];
+
     fgets(zw, 1024, pFile);
     ESP_LOGD(TAG, "%s", zw);
 
     fgets(zw, 1024, pFile);
-    splitted = ZerlegeZeile(std::string(zw), " \t");
 
+    std::vector<string> splitted;
+    splitted = SplitLine(std::string(zw), " \t");
     if (splitted.size() < 6)
     {
         fclose(pFile);
         return false;
     }
 
-    References[0].fastalg_x = stoi(splitted[0]);
-    References[0].fastalg_y = stoi(splitted[1]);
-    References[0].fastalg_SAD = stof(splitted[2]);
-    References[0].fastalg_min = stoi(splitted[3]);
-    References[0].fastalg_max = stoi(splitted[4]);
-    References[0].fastalg_avg = stof(splitted[5]);
+    References[0].fastalg.x = stoi(splitted[0]);
+    References[0].fastalg.y = stoi(splitted[1]);
+    References[0].fastalg.SAD = stof(splitted[2]);
+    References[0].fastalg.min = stoi(splitted[3]);
+    References[0].fastalg.max = stoi(splitted[4]);
+    References[0].fastalg.avg = stof(splitted[5]);
 
     fgets(zw, 1024, pFile);
-    splitted = ZerlegeZeile(std::string(zw));
+    splitted = SplitLine(std::string(zw));
 
     if (splitted.size() < 6)
     {
@@ -383,25 +389,14 @@ bool ClassFlowAlignment::LoadReferenceAlignmentValues(void)
         return false;
     }
 
-    References[1].fastalg_x = stoi(splitted[0]);
-    References[1].fastalg_y = stoi(splitted[1]);
-    References[1].fastalg_SAD = stof(splitted[2]);
-    References[1].fastalg_min = stoi(splitted[3]);
-    References[1].fastalg_max = stoi(splitted[4]);
-    References[1].fastalg_avg = stof(splitted[5]);
+    References[1].fastalg.x = stoi(splitted[0]);
+    References[1].fastalg.y = stoi(splitted[1]);
+    References[1].fastalg.SAD = stof(splitted[2]);
+    References[1].fastalg.min = stoi(splitted[3]);
+    References[1].fastalg.max = stoi(splitted[4]);
+    References[1].fastalg.avg = stof(splitted[5]);
 
     fclose(pFile);
-
-    /*#ifdef DEBUG_DETAIL_ON
-        std::string _zw = "\tLoadReferences[0]\tx,y:\t" + std::to_string(References[0].fastalg_x) + "\t" + std::to_string(References[0].fastalg_x);
-        _zw = _zw + "\tSAD, min, max, avg:\t" + std::to_string(References[0].fastalg_SAD) + "\t" + std::to_string(References[0].fastalg_min);
-        _zw = _zw + "\t" + std::to_string(References[0].fastalg_max) + "\t" + std::to_string(References[0].fastalg_avg);
-        LogFile.WriteToDedicatedFile("/sdcard/alignment.txt", _zw);
-        _zw = "\tLoadReferences[1]\tx,y:\t" + std::to_string(References[1].fastalg_x) + "\t" + std::to_string(References[1].fastalg_x);
-        _zw = _zw + "\tSAD, min, max, avg:\t" + std::to_string(References[1].fastalg_SAD) + "\t" + std::to_string(References[1].fastalg_min);
-        _zw = _zw + "\t" + std::to_string(References[1].fastalg_max) + "\t" + std::to_string(References[1].fastalg_avg);
-        LogFile.WriteToDedicatedFile("/sdcard/alignment.txt", _zw);
-    #endif*/
 
     return true;
 }

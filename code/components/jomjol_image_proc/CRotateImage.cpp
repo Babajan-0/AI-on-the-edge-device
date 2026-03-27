@@ -3,7 +3,7 @@
 #include "psram.h"
 #include "Helper.h"
 
-static const char *TAG = "C ROTATE IMG";
+static const char *TAG = "CRotateImage";
 
 CRotateImage::CRotateImage(std::string _name, CImageBasis *_org, CImageBasis *_temp, bool _flip) : CImageBasis(_name)
 {

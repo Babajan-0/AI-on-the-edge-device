@@ -39,13 +39,15 @@
 <script type="text/javascript" src="FileSaver.min.js?v=$COMMIT_HASH"></script>
 
 <script type="text/javascript">
+var domainname = getDomainname();
+
 function startExportData() {  
     document.getElementById("progress").innerHTML = "Creating Export Data...<br>\n";
     
     // Get hostname
     try {
         var xhttp = new XMLHttpRequest();
-        xhttp.open("GET", getDomainname() + "/info?type=Hostname", false);
+        xhttp.open("GET", domainname + "/info?type=Hostname", false);
         xhttp.send();
         hostname = xhttp.responseText;
     }
@@ -64,7 +66,7 @@ function startExportData() {
     setStatus("Fetching File List...");
     try {
         var xhttp = new XMLHttpRequest();
-        xhttp.open("GET", getDomainname() + "/fileserver/log/data/", false);
+        xhttp.open("GET", domainname + "/fileserver/log/data/", false);
         xhttp.send();
         
         var parser = new DOMParser();
@@ -81,7 +83,7 @@ function startExportData() {
     
     for (a of list) {
         url = a.getAttribute("href");
-        urls.push(getDomainname() + url);
+        urls.push(domainname + url);
     }
     
     // Pack as zip and download

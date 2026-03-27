@@ -3,14 +3,14 @@
 #include <math.h>
 #include <iomanip>
 #include <sys/types.h>
-#include <sstream> // std::stringstream
+#include <sstream>
 
 #include "CTfLiteClass.h"
 #include "ClassLogFile.h"
 #include "esp_log.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
-static const char *TAG = "CNN";
+static const char *TAG = "ClassFlowCNNGeneral";
 
 // #ifdef CONFIG_HEAP_TRACING_STANDALONE
 #ifdef HEAP_TRACING_CLASS_FLOW_CNN_GENERAL_DO_ALING_AND_CUT
@@ -25,7 +25,7 @@ ClassFlowCNNGeneral::ClassFlowCNNGeneral(ClassFlowAlignment *_flowalign, t_CNNTy
     modelxsize = 1;
     modelysize = 1;
     CNNGoodThreshold = 0.0;
-    ListFlowControll = NULL;
+    ListFlowControl = NULL;
     previousElement = NULL;
     SaveAllFiles = false;
     disabled = false;
@@ -329,13 +329,10 @@ int ClassFlowCNNGeneral::PointerEvalAnalogNew(float number, int numeral_preceder
 
 bool ClassFlowCNNGeneral::ReadParameter(FILE *pfile, string &aktparamgraph)
 {
-    std::vector<string> splitted;
-
     aktparamgraph = trim(aktparamgraph);
-
     if (aktparamgraph.size() == 0)
     {
-        if (!this->GetNextParagraph(pfile, aktparamgraph))
+        if (!GetNextParagraph(pfile, aktparamgraph))
         {
             return false;
         }
@@ -356,65 +353,74 @@ bool ClassFlowCNNGeneral::ReadParameter(FILE *pfile, string &aktparamgraph)
         return true;
     }
 
-    while (this->getNextLine(pfile, &aktparamgraph) && !this->isNewParagraph(aktparamgraph))
+    std::vector<string> splitted;
+
+    while (getNextLine(pfile, &aktparamgraph) && !isNewParagraph(aktparamgraph))
     {
-        splitted = ZerlegeZeile(aktparamgraph);
-        if ((toUpper(splitted[0]) == "ROIIMAGESLOCATION") && (splitted.size() > 1))
+        splitted = SplitLine(aktparamgraph);
+        if (splitted.size() > 1)
         {
-            this->imagesLocation = "/sdcard" + splitted[1];
-            this->isLogImage = true;
-        }
+            std::string _param = toUpper(splitted[0]);
+            std::string _value = splitted[1];
 
-        if ((toUpper(splitted[0]) == "LOGIMAGESELECT") && (splitted.size() > 1))
-        {
-            LogImageSelect = splitted[1];
-            isLogImageSelect = true;
-        }
-
-        if ((toUpper(splitted[0]) == "ROIIMAGESRETENTION") && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
+            if (_param == "ROIIMAGESLOCATION")
             {
-                this->imagesRetention = std::stoi(splitted[1]);
-            }
-        }
-
-        if ((toUpper(splitted[0]) == "MODEL") && (splitted.size() > 1))
-        {
-            this->cnnmodelfile = splitted[1];
-        }
-
-        if ((toUpper(splitted[0]) == "CNNGOODTHRESHOLD") && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
-            {
-                CNNGoodThreshold = std::stof(splitted[1]);
-            }
-        }
-
-        if (splitted.size() >= 5)
-        {
-            general *_analog = GetGENERAL(splitted[0], true);
-            roi *neuroi = _analog->ROI[_analog->ROI.size() - 1];
-            neuroi->posx = std::stoi(splitted[1]);
-            neuroi->posy = std::stoi(splitted[2]);
-            neuroi->deltax = std::stoi(splitted[3]);
-            neuroi->deltay = std::stoi(splitted[4]);
-            neuroi->CCW = false;
-
-            if (splitted.size() >= 6)
-            {
-                neuroi->CCW = toUpper(splitted[5]) == "TRUE";
+                imagesLocation = "/sdcard" + _value;
+                isLogImage = true;
             }
 
-            neuroi->result_float = -1;
-            neuroi->image = NULL;
-            neuroi->image_org = NULL;
-        }
+            else if (_param == "LOGIMAGESELECT")
+            {
+                LogImageSelect = _value;
+                isLogImageSelect = true;
+            }
 
-        if ((toUpper(splitted[0]) == "SAVEALLFILES") && (splitted.size() > 1))
-        {
-            SaveAllFiles = alphanumericToBoolean(splitted[1]);
+            else if (_param == "ROIIMAGESRETENTION")
+            {
+                if (isStringNumeric(_value))
+                {
+                    imagesRetention = std::stoi(_value);
+                }
+            }
+
+            else if (_param == "MODEL")
+            {
+                cnnmodelfile = _value;
+            }
+
+            else if (_param == "CNNGOODTHRESHOLD")
+            {
+                if (isStringNumeric(_value))
+                {
+                    CNNGoodThreshold = std::stof(_value);
+                }
+            }
+
+            else if (_param == "SAVEALLFILES")
+            {
+                SaveAllFiles = alphanumericToBoolean(_value);
+            }
+
+            else if (splitted.size() >= 5)
+            {
+                general *_analog = GetGENERAL(splitted[0], true);
+                roi *neuroi = _analog->ROI[_analog->ROI.size() - 1];
+
+                neuroi->posx = std::stoi(splitted[1]);
+                neuroi->posy = std::stoi(splitted[2]);
+                neuroi->deltax = std::stoi(splitted[3]);
+                neuroi->deltay = std::stoi(splitted[4]);
+                neuroi->CCW = false;
+
+                if (splitted.size() >= 6)
+                {
+                    neuroi->CCW = toUpper(splitted[5]) == "TRUE";
+                }
+
+                neuroi->result_float = -1;
+                neuroi->image = NULL;
+                neuroi->image_org = NULL;
+            }
         }
     }
 
@@ -429,10 +435,8 @@ bool ClassFlowCNNGeneral::ReadParameter(FILE *pfile, string &aktparamgraph)
     {
         for (int i = 0; i < GENERAL[_ana]->ROI.size(); ++i)
         {
-            GENERAL[_ana]->ROI[i]->image = new CImageBasis("ROI " + GENERAL[_ana]->ROI[i]->name,
-                                                           modelxsize, modelysize, modelchannel);
-            GENERAL[_ana]->ROI[i]->image_org = new CImageBasis("ROI " + GENERAL[_ana]->ROI[i]->name + " original",
-                                                               GENERAL[_ana]->ROI[i]->deltax, GENERAL[_ana]->ROI[i]->deltay, 3);
+            GENERAL[_ana]->ROI[i]->image = new CImageBasis("ROI " + GENERAL[_ana]->ROI[i]->name, modelxsize, modelysize, modelchannel);
+            GENERAL[_ana]->ROI[i]->image_org = new CImageBasis("ROI " + GENERAL[_ana]->ROI[i]->name + " original", GENERAL[_ana]->ROI[i]->deltax, GENERAL[_ana]->ROI[i]->deltay, 3);
         }
     }
 
@@ -454,18 +458,13 @@ general *ClassFlowCNNGeneral::FindGENERAL(string _name_number)
 
 general *ClassFlowCNNGeneral::GetGENERAL(string _name, bool _create = true)
 {
-    string _analog, _roi;
+    string _analog = "default", _roi = _name;
     int _pospunkt = _name.find_first_of(".");
 
     if (_pospunkt > -1)
     {
         _analog = _name.substr(0, _pospunkt);
         _roi = _name.substr(_pospunkt + 1, _name.length() - _pospunkt - 1);
-    }
-    else
-    {
-        _analog = "default";
-        _roi = _name;
     }
 
     general *_ret = NULL;

@@ -4,8 +4,8 @@
 #define CLASSFFLOWTAKEIMAGE_H
 
 #include "ClassFlowImage.h"
-#include "ClassControllCamera.h"
-#include "../../include/defines.h"
+#include "ClassControlCamera.h"
+#include "defines.h"
 
 #include <string>
 
@@ -13,7 +13,7 @@ class ClassFlowTakeImage : public ClassFlowImage
 {
 protected:
     time_t TimeImageTaken;
-    string namerawimage;
+    string NameRawImage;
 
     esp_err_t camera_capture(void);
     void takePictureWithFlash(int flash_duration);
@@ -29,10 +29,11 @@ public:
     bool doFlow(string time);
     string getHTMLSingleStep(string host);
     time_t getTimeImageTaken(void);
-    string name() { return "ClassFlowTakeImage"; };
 
     ImageData *SendRawImage(void);
     esp_err_t SendRawJPG(httpd_req_t *req);
+
+    string name() { return "ClassFlowTakeImage"; };
 
     ~ClassFlowTakeImage(void);
 };

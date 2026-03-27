@@ -4,7 +4,7 @@
 #include "string.h"
 
 #include "esp_camera.h"
-#include "ClassControllCamera.h"
+#include "ClassControlCamera.h"
 #include "MainFlowControl.h"
 
 #include "ClassLogFile.h"
@@ -12,91 +12,43 @@
 
 #include "basic_auth.h"
 
-#include "../../include/defines.h"
+#include "defines.h"
 
 static const char *TAG = "server_cam";
 
 esp_err_t handler_lightOn(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_lightOn - Start");
-    ESP_LOGD(TAG, "handler_lightOn uri: %s", req->uri);
-#endif
-
     if (Camera.getCameraInitSuccessful())
     {
-        Camera.LightOnOff(true);
-        const char *resp_str = (const char *)req->user_ctx;
-        httpd_resp_send(req, resp_str, strlen(resp_str));
+        Camera.set_flash_light(true);
+        return httpd_resp_send(req, (const char *)req->user_ctx, HTTPD_RESP_USE_STRLEN);
     }
     else
     {
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Camera not initialized: REST API /lighton not available!");
         return ESP_ERR_NOT_FOUND;
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_lightOn - Done");
-#endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_lightOff(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_lightOff - Start");
-    ESP_LOGD(TAG, "handler_lightOff uri: %s", req->uri);
-#endif
-
     if (Camera.getCameraInitSuccessful())
     {
-        Camera.LightOnOff(false);
-        const char *resp_str = (const char *)req->user_ctx;
-        httpd_resp_send(req, resp_str, strlen(resp_str));
+        Camera.set_flash_light(false);
+        return httpd_resp_send(req, (const char *)req->user_ctx, HTTPD_RESP_USE_STRLEN);
     }
     else
     {
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Camera not initialized: REST API /lightoff not available!");
         return ESP_ERR_NOT_FOUND;
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_lightOff - Done");
-#endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_capture(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_capture - Start");
-#endif
-
     if (Camera.getCameraInitSuccessful())
     {
-        // If the camera settings were changed by creating a new reference image, they must be reset
-        if (CFstatus.changedCameraSettings)
-        {
-            Camera.setSensorDatenFromCCstatus(); // CCstatus >>> Kamera
-            Camera.SetQualityZoomSize(CCstatus.ImageQuality, CCstatus.ImageFrameSize, CCstatus.ImageZoomEnabled, CCstatus.ImageZoomOffsetX, CCstatus.ImageZoomOffsetY, CCstatus.ImageZoomSize, CCstatus.ImageVflip);
-            Camera.LedIntensity = CCstatus.ImageLedIntensity;
-            CFstatus.changedCameraSettings = false;
-        }
-
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "Size: %d, Quality: %d", CCstatus.ImageFrameSize, CCstatus.ImageQuality);
-#endif
-
-        esp_err_t result;
-        result = Camera.CaptureToHTTP(req);
-
-#ifdef DEBUG_DETAIL_ON
-        LogFile.WriteHeapInfo("handler_capture - Done");
-#endif
-
-        return result;
+        return Camera.capture_to_http(req);
     }
     else
     {
@@ -107,10 +59,6 @@ esp_err_t handler_capture(httpd_req_t *req)
 
 esp_err_t handler_capture_with_light(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_capture_with_light - Start");
-#endif
-
     if (Camera.getCameraInitSuccessful())
     {
         char _query[100];
@@ -123,11 +71,7 @@ esp_err_t handler_capture_with_light(httpd_req_t *req)
 
             if (httpd_query_key_value(_query, "delay", _delay, 10) == ESP_OK)
             {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "Delay: %s", _delay);
-#endif
                 delay = atoi(_delay);
-
                 if (delay < 0)
                 {
                     delay = 0;
@@ -135,33 +79,7 @@ esp_err_t handler_capture_with_light(httpd_req_t *req)
             }
         }
 
-        // If the camera settings were changed by creating a new reference image, they must be reset
-        if (CFstatus.changedCameraSettings)
-        {
-            Camera.setSensorDatenFromCCstatus(); // CCstatus >>> Kamera
-            Camera.SetQualityZoomSize(CCstatus.ImageQuality, CCstatus.ImageFrameSize, CCstatus.ImageZoomEnabled, CCstatus.ImageZoomOffsetX, CCstatus.ImageZoomOffsetY, CCstatus.ImageZoomSize, CCstatus.ImageVflip);
-            Camera.LedIntensity = CCstatus.ImageLedIntensity;
-            CFstatus.changedCameraSettings = false;
-        }
-
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "Size: %d, Quality: %d", CCstatus.ImageFrameSize, CCstatus.ImageQuality);
-#endif
-
-        Camera.LightOnOff(true);
-        const TickType_t xDelay = delay / portTICK_PERIOD_MS;
-        vTaskDelay(xDelay);
-
-        esp_err_t result;
-        result = Camera.CaptureToHTTP(req);
-
-        Camera.LightOnOff(false);
-
-#ifdef DEBUG_DETAIL_ON
-        LogFile.WriteHeapInfo("handler_capture_with_light - Done");
-#endif
-
-        return result;
+        return Camera.capture_to_http(req, delay);
     }
     else
     {
@@ -172,10 +90,6 @@ esp_err_t handler_capture_with_light(httpd_req_t *req)
 
 esp_err_t handler_capture_save_to_file(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_capture_save_to_file - Start");
-#endif
-
     if (Camera.getCameraInitSuccessful())
     {
         char _query[100];
@@ -191,9 +105,6 @@ esp_err_t handler_capture_save_to_file(httpd_req_t *req)
             if (httpd_query_key_value(_query, "filename", filename, 100) == ESP_OK)
             {
                 fn.append(filename);
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "Filename: %s", fn.c_str());
-#endif
             }
             else
             {
@@ -202,9 +113,6 @@ esp_err_t handler_capture_save_to_file(httpd_req_t *req)
 
             if (httpd_query_key_value(_query, "delay", _delay, 10) == ESP_OK)
             {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "Delay: %s", _delay);
-#endif
                 delay = atoi(_delay);
 
                 if (delay < 0)
@@ -218,29 +126,8 @@ esp_err_t handler_capture_save_to_file(httpd_req_t *req)
             fn.append("noname.jpg");
         }
 
-        // If the camera settings were changed by creating a new reference image, they must be reset
-        if (CFstatus.changedCameraSettings)
-        {
-            Camera.setSensorDatenFromCCstatus(); // CCstatus >>> Kamera
-            Camera.SetQualityZoomSize(CCstatus.ImageQuality, CCstatus.ImageFrameSize, CCstatus.ImageZoomEnabled, CCstatus.ImageZoomOffsetX, CCstatus.ImageZoomOffsetY, CCstatus.ImageZoomSize, CCstatus.ImageVflip);
-            Camera.LedIntensity = CCstatus.ImageLedIntensity;
-            CFstatus.changedCameraSettings = false;
-        }
-
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "Size: %d, Quality: %d", CCstatus.ImageFrameSize, CCstatus.ImageQuality);
-#endif
-
-        esp_err_t result;
-        result = Camera.CaptureToFile(fn, delay);
-
-        const char *resp_str = (const char *)fn.c_str();
-        httpd_resp_send(req, resp_str, strlen(resp_str));
-
-#ifdef DEBUG_DETAIL_ON
-        LogFile.WriteHeapInfo("handler_capture_save_to_file - Done");
-#endif
-
+        esp_err_t result = Camera.capture_to_file(fn, delay);
+        httpd_resp_send(req, fn.c_str(), HTTPD_RESP_USE_STRLEN);
         return result;
     }
     else
@@ -252,10 +139,6 @@ esp_err_t handler_capture_save_to_file(httpd_req_t *req)
 
 void register_server_camera_uri(httpd_handle_t server)
 {
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGI(TAG, "server_part_camera - Registering URI handlers");
-#endif
-
     httpd_uri_t camuri = {};
     camuri.method = HTTP_GET;
 

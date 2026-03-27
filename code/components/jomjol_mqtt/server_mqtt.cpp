@@ -11,7 +11,7 @@
 #include "server_mqtt.h"
 #include "interface_mqtt.h"
 #include "time_sntp.h"
-#include "../../include/defines.h"
+#include "defines.h"
 #include "basic_auth.h"
 
 static const char *TAG = "MQTT SERVER";

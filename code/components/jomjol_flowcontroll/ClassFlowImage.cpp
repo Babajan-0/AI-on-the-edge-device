@@ -2,23 +2,14 @@
 #include <string>
 #include <string.h>
 #include <sys/stat.h>
-
-#ifdef __cplusplus
-extern "C"
-{
-#endif
 #include <dirent.h>
-#ifdef __cplusplus
-}
-#endif
-
 #include "time_sntp.h"
 #include "ClassLogFile.h"
 #include "CImageBasis.h"
 #include "esp_log.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
-static const char *TAG = "FLOWIMAGE";
+static const char *TAG = "ClassFlowImage";
 
 ClassFlowImage::ClassFlowImage(const char *logTag)
 {

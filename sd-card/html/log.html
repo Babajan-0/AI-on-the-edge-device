@@ -57,12 +57,14 @@
           </div>
     </body>
 
-    <script>  
+    <script type="text/javascript">
+	    var domainname = getDomainname();
+	
         function reload() {
           //  document.getElementById('log').innerHTML += "<br><b>Reloading...<b><br><br>";
             document.getElementById('log').innerHTML += "<b>Reloading...</b>";
             window.scrollBy(0,document.body.scrollHeight);
-            funcRequest(getDomainname() + '/log');
+            funcRequest(domainname + '/log');
         } 
 
 
@@ -112,7 +114,7 @@
             });
         }
 
-        funcRequest(getDomainname() + '/log');
+        funcRequest(domainname + '/log');
 
     </script>
 </html>

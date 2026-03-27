@@ -1,3 +1,5 @@
+#include "../../include/defines.h"
+
 #include <iostream>
 #include <string>
 #include <vector>
@@ -10,15 +12,9 @@
 
 #include "esp_chip_info.h"
 
-// SD-Card ////////////////////
 #include "esp_vfs_fat.h"
 #include "ffconf.h"
 #include "driver/sdmmc_host.h"
-
-#if (ESP_IDF_VERSION <= ESP_IDF_VERSION_VAL(5, 1, 2))
-#include "sdcard_init.h"
-#endif
-///////////////////////////////
 
 #include "ClassLogFile.h"
 
@@ -41,8 +37,6 @@
 #include "Helper.h"
 #include "statusled.h"
 #include "sdcard_check.h"
-
-#include "../../include/defines.h"
 
 #ifdef ENABLE_SOFTAP
 #include "softAP.h"
@@ -175,7 +169,8 @@ esp_err_t init_sd_mmc_card(void)
         .format_if_mount_failed = false,
         .max_files = 8,
         .allocation_unit_size = 0, // 0 = auto
-        .disk_status_check_enable = 0,
+        .disk_status_check_enable = false,
+        .use_one_fat = false,
     };
 
     sdmmc_card_t *card;
@@ -185,11 +180,7 @@ esp_err_t init_sd_mmc_card(void)
     // Note: esp_vfs_fat_sdmmc_mount is an all-in-one convenience function.
     // Please check its source code and implement error recovery when developing
     // production applications.
-#if (ESP_IDF_VERSION <= ESP_IDF_VERSION_VAL(5, 1, 2))
-    esp_err_t ret = esp_vfs_fat_sdmmc_mount_mh(mount_point, &host, &slot_config, &mount_config, &card);
-#else
     esp_err_t ret = esp_vfs_fat_sdmmc_mount(mount_point, &host, &slot_config, &mount_config, &card);
-#endif
     if (ret != ESP_OK)
     {
         if (ret == ESP_FAIL)
@@ -286,7 +277,7 @@ esp_err_t init_psram(void)
 esp_err_t init_camera(void)
 {
     esp_err_t camStatus = ESP_OK;
-    Camera.LightOnOff(true);
+    Camera.set_flash_light(true);
 
     for (int i = 0; i < 3; i++)
     {
@@ -302,7 +293,7 @@ esp_err_t init_camera(void)
 
     if (camStatus != ESP_OK)
     {
-        Camera.LightOnOff(false);
+        Camera.set_flash_light(false);
 
         // Camera init failed, retry to init
         char camStatusHex[33];
@@ -325,7 +316,7 @@ esp_err_t init_camera(void)
         StatusLED(CAM_INIT, 2, false);
     }
 
-    Camera.LightOnOff(false); // make sure flashlight is off before start of flow
+    Camera.set_flash_light(false); // make sure flashlight is off before start of flow
 
     // Print camera infos
     // ********************************************
@@ -339,13 +330,13 @@ esp_err_t init_camera(void)
 
 extern "C" void app_main(void)
 {
-// #ifdef CONFIG_HEAP_TRACING_STANDALONE
+    // Wait a certain amount of time until the supply voltage has stabilized somewhat
+    vTaskDelay(2000 / portTICK_PERIOD_MS);
+
 #if defined HEAP_TRACING_MAIN_WIFI || defined HEAP_TRACING_MAIN_START
     // register a buffer to record the memory trace
     ESP_ERROR_CHECK(heap_trace_init_standalone(trace_record, NUM_RECORDS));
 #endif
-
-    TickType_t xDelay;
 
 #ifdef DISABLE_BROWNOUT_DETECTOR
     WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // disable brownout detector
@@ -367,7 +358,6 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "!!! Device init aborted at step: init_nvs_flash() !!!");
         setSystemStatusFlag(SYSTEM_STATUS_PSRAM_BAD);
         vTaskDelay(pdMS_TO_TICKS(2000));
-
         return; // No way to continue without working PSRAM!
     }
 
@@ -378,7 +368,6 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "!!! Device init aborted at step: init_psram() !!!");
         setSystemStatusFlag(SYSTEM_STATUS_PSRAM_BAD);
         vTaskDelay(pdMS_TO_TICKS(2000));
-
         return; // No way to continue without working PSRAM!
     }
 
@@ -389,7 +378,6 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "!!! Device init aborted at step: init_sd_mmc_card() !!!");
         setSystemStatusFlag(SYSTEM_STATUS_SDCARD_CHECK_BAD);
         vTaskDelay(pdMS_TO_TICKS(2000));
-
         return; // No way to continue without working SD card!
     }
 
@@ -469,7 +457,6 @@ extern "C" void app_main(void)
     // Init camera
     // ********************************************
     ESP_LOGI(TAG, "init camera");
-    vTaskDelay(pdMS_TO_TICKS(1500));
     if (init_camera() != ESP_OK)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "!!! Error at step: init_camera() !!!");
@@ -545,19 +532,17 @@ extern "C" void app_main(void)
         init_basic_auth();
     }
     else if (iWLANStatus == -1)
-    { // wlan.ini not available, potentially empty or content not readable
+    {
+        // wlan.ini not available, potentially empty or content not readable
         StatusLED(WLAN_INIT, 1, true);
         return; // No way to continue without reading the wlan.ini
     }
     else if (iWLANStatus == -2)
-    { // SSID or password not configured
+    {
+        // SSID or password not configured
         StatusLED(WLAN_INIT, 2, true);
         return; // No way to continue with empty SSID or password!
     }
-
-    xDelay = 2000 / portTICK_PERIOD_MS;
-    ESP_LOGD(TAG, "main: sleep for: %ldms", (long)xDelay * CONFIG_FREERTOS_HZ / portTICK_PERIOD_MS);
-    vTaskDelay(xDelay);
 
     // manual reset the time
     // ********************************************
@@ -600,10 +585,6 @@ extern "C" void app_main(void)
     // ********************************************
     LogFile.WriteToFile(ESP_LOG_INFO, TAG, "SD card info: Name: " + getSDCardName() + ", Capacity: " + getSDCardCapacity() + "MB, Free: " + getSDCardFreePartitionSpace() + "MB");
 
-    xDelay = 2000 / portTICK_PERIOD_MS;
-    ESP_LOGD(TAG, "main: sleep for: %ldms", (long)xDelay * CONFIG_FREERTOS_HZ / portTICK_PERIOD_MS);
-    vTaskDelay(xDelay);
-
     // Start webserver + register handler
     // ********************************************
     ESP_LOGD(TAG, "starting servers");
@@ -616,31 +597,28 @@ extern "C" void app_main(void)
 #ifdef ENABLE_MQTT
     register_server_mqtt_uri(server);
 #endif // ENABLE_MQTT
-
     gpio_handler_create(server);
 
     ESP_LOGD(TAG, "Before reg server main");
     register_server_main_uri(server, "/sdcard");
 
-    // Only for testing purpose
-    // setSystemStatusFlag(SYSTEM_STATUS_CAM_FB_BAD);
-    // setSystemStatusFlag(SYSTEM_STATUS_PSRAM_BAD);
-
     // Check main init + start TFlite task
     // ********************************************
     if (getSystemStatus() == 0)
-    { // No error flag is set
+    {
+        // No error flag is set
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Initialization completed successfully");
         InitializeFlowTask();
     }
-    else if (isSetSystemStatusFlag(SYSTEM_STATUS_CAM_FB_BAD) || // Non critical errors occured, we try to continue...
-             isSetSystemStatusFlag(SYSTEM_STATUS_NTP_BAD))
+    else if (isSetSystemStatusFlag(SYSTEM_STATUS_CAM_FB_BAD) || isSetSystemStatusFlag(SYSTEM_STATUS_NTP_BAD))
     {
+        // Non critical errors occured, we try to continue...
         LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Initialization completed with non-critical errors!");
         InitializeFlowTask();
     }
     else
-    { // Any other error is critical and makes running the flow impossible. Init is going to abort.
+    {
+        // Any other error is critical and makes running the flow impossible. Init is going to abort.
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Initialization failed. Flow task start aborted. Loading reduced web interface...");
     }
 }
@@ -687,7 +665,7 @@ void migrateConfiguration(void)
         }
         else
         {
-            splitted = ZerlegeZeile(configLines[i]);
+            splitted = SplitLine(configLines[i]);
         }
 
         /* Migrate parameters as needed
@@ -1041,18 +1019,18 @@ void migrateConfiguration(void)
             return;
         }
 
-        FILE *pfile = fopen(CONFIG_FILE, "w");
+        FILE *pFile = fopen(CONFIG_FILE, "w");
 
         for (int i = 0; i < configLines.size(); i++)
         {
             if (!isInString(configLines[i], ";UNUSED_PARAMETER"))
             {
-                fwrite(configLines[i].c_str(), configLines[i].length(), 1, pfile);
-                fwrite("\n", 1, 1, pfile);
+                fwrite(configLines[i].c_str(), configLines[i].length(), 1, pFile);
+                fwrite("\n", 1, 1, pFile);
             }
         }
 
-        fclose(pfile);
+        fclose(pFile);
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Config file migrated. Saved backup to " + string(CONFIG_FILE_BACKUP));
     }
 }
@@ -1072,33 +1050,6 @@ std::vector<std::string> splitString(const std::string &str)
     return tokens;
 }
 
-/*bool replace_all(std::string& s, std::string const& toReplace, std::string const& replaceWith) {
-    std::string buf;
-    std::size_t pos = 0;
-    std::size_t prevPos;
-    bool found = false;
-
-    // Reserves rough estimate of final size of string.
-    buf.reserve(s.size());
-
-    while (true) {
-        prevPos = pos;
-        pos = s.find(toReplace, pos);
-        if (pos == std::string::npos) {
-            break;
-        }
-        found = true;
-        buf.append(s, prevPos, pos - prevPos);
-        buf += replaceWith;
-        pos += toReplace.size();
-    }
-
-    buf.append(s, prevPos, s.size() - prevPos);
-    s.swap(buf);
-
-    return found;
-}*/
-
 bool setCpuFrequency(void)
 {
     ConfigFile configFile = ConfigFile(CONFIG_FILE);
@@ -1117,9 +1068,7 @@ bool setCpuFrequency(void)
     bool eof = false;
 
     /* Load config from config file */
-    while ((!configFile.GetNextParagraph(line, disabledLine, eof) ||
-            (line.compare("[System]") != 0)) &&
-           !eof)
+    while ((!configFile.GetNextParagraph(line, disabledLine, eof) || (line.compare("[System]") != 0)) && !eof)
     {
     }
 
@@ -1128,10 +1077,9 @@ bool setCpuFrequency(void)
         return false;
     }
 
-    while (configFile.getNextLine(&line, disabledLine, eof) &&
-           !configFile.isNewParagraph(line))
+    while (configFile.getNextLine(&line, disabledLine, eof) && !configFile.isNewParagraph(line))
     {
-        splitted = ZerlegeZeile(line);
+        splitted = SplitLine(line);
 
         if (toUpper(splitted[0]) == "CPUFREQUENCY")
         {

@@ -9,134 +9,129 @@
 
 #include "ClassFlowPostProcessing.h"
 #include "esp_log.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "ClassLogFile.h"
 
 #include <time.h>
 
-static const char* TAG = "INFLUXDBV2";
+static const char *TAG = "ClassFlowInfluxDBv2";
 
 void ClassFlowInfluxDBv2::SetInitialParameter(void)
 {
     uri = "";
     bucket = "";
-    dborg = "";  
-    dbtoken = "";  
-//    dbfield = "";
+    dborg = "";
+    dbtoken = "";
+    //    dbfield = "";
 
     OldValue = "";
-    flowpostprocessing = NULL;  
+    flowpostprocessing = NULL;
     previousElement = NULL;
-    ListFlowControll = NULL; 
+    ListFlowControl = NULL;
     disabled = false;
     InfluxDBenable = false;
-}       
+}
 
 ClassFlowInfluxDBv2::ClassFlowInfluxDBv2()
 {
     SetInitialParameter();
 }
 
-ClassFlowInfluxDBv2::ClassFlowInfluxDBv2(std::vector<ClassFlow*>* lfc)
+ClassFlowInfluxDBv2::ClassFlowInfluxDBv2(std::vector<ClassFlow *> *lfc)
 {
     SetInitialParameter();
 
-    ListFlowControll = lfc;
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    ListFlowControl = lfc;
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowPostProcessing") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowPostProcessing") == 0)
         {
-            flowpostprocessing = (ClassFlowPostProcessing*) (*ListFlowControll)[i];
+            flowpostprocessing = (ClassFlowPostProcessing *)(*ListFlowControl)[i];
         }
     }
 }
 
-ClassFlowInfluxDBv2::ClassFlowInfluxDBv2(std::vector<ClassFlow*>* lfc, ClassFlow *_prev)
+ClassFlowInfluxDBv2::ClassFlowInfluxDBv2(std::vector<ClassFlow *> *lfc, ClassFlow *_prev)
 {
     SetInitialParameter();
 
     previousElement = _prev;
-    ListFlowControll = lfc;
+    ListFlowControl = lfc;
 
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowPostProcessing") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowPostProcessing") == 0)
         {
-            flowpostprocessing = (ClassFlowPostProcessing*) (*ListFlowControll)[i];
+            flowpostprocessing = (ClassFlowPostProcessing *)(*ListFlowControl)[i];
         }
     }
 }
 
-
-bool ClassFlowInfluxDBv2::ReadParameter(FILE* pfile, string& aktparamgraph)
+bool ClassFlowInfluxDBv2::ReadParameter(FILE *pfile, string &aktparamgraph)
 {
+    aktparamgraph = trim(aktparamgraph);
+    if (aktparamgraph.size() == 0)
+    {
+        if (!GetNextParagraph(pfile, aktparamgraph))
+        {
+            return false;
+        }
+    }
+
+    if (toUpper(aktparamgraph).compare("[INFLUXDBV2]") != 0)
+    {
+        return false;
+    }
+
     std::vector<string> splitted;
 
-    aktparamgraph = trim(aktparamgraph);
-    printf("akt param: %s\n", aktparamgraph.c_str());
-
-    if (aktparamgraph.size() == 0)
-        if (!this->GetNextParagraph(pfile, aktparamgraph))
-            return false;
-
-    if (toUpper(aktparamgraph).compare("[INFLUXDBV2]") != 0) 
-        return false;
-
-    while (this->getNextLine(pfile, &aktparamgraph) && !this->isNewParagraph(aktparamgraph))
+    while (getNextLine(pfile, &aktparamgraph) && !isNewParagraph(aktparamgraph))
     {
-//        ESP_LOGD(TAG, "while loop reading line: %s", aktparamgraph.c_str());
-        splitted = ZerlegeZeile(aktparamgraph);
-        std::string _param = GetParameterName(splitted[0]);
+        splitted = SplitLine(aktparamgraph);
+        if (splitted.size() > 1)
+        {
+            std::string _param = toUpper(GetParameterName(splitted[0]));
+            std::string _value = splitted[1];
 
-        if ((toUpper(_param) == "ORG") && (splitted.size() > 1))
-        {
-            this->dborg = splitted[1];
-        }  
-        if ((toUpper(_param) == "TOKEN") && (splitted.size() > 1))
-        {
-            this->dbtoken = splitted[1];
-        }               
-        if ((toUpper(_param) == "URI") && (splitted.size() > 1))
-        {
-            this->uri = splitted[1];
-        }
-        if (((toUpper(_param) == "FIELD")) && (splitted.size() > 1))
-        {
-            handleFieldname(splitted[0], splitted[1]);
-        }
-        if (((toUpper(_param) == "MEASUREMENT")) && (splitted.size() > 1))
-        {
-            handleMeasurement(splitted[0], splitted[1]);
-        }
-        if (((toUpper(splitted[0]) == "BUCKET")) && (splitted.size() > 1))
-        {
-            this->bucket = splitted[1];
+            if (_param == "ORG")
+            {
+                dborg = _value;
+            }
+            else if (_param == "TOKEN")
+            {
+                dbtoken = _value;
+            }
+            else if (_param == "URI")
+            {
+                uri = _value;
+            }
+            else if (_param == "FIELD")
+            {
+                handleFieldname(splitted[0], splitted[1]);
+            }
+            else if (_param == "MEASUREMENT")
+            {
+                handleMeasurement(splitted[0], splitted[1]);
+            }
+            else if (_param == "BUCKET")
+            {
+                bucket = _value;
+            }
         }
     }
 
-    printf("uri:         %s\n", uri.c_str());
-    printf("org:         %s\n", dborg.c_str());
-    printf("token:       %s\n", dbtoken.c_str());
-
-    if ((uri.length() > 0) && (bucket.length() > 0) && (dbtoken.length() > 0) && (dborg.length() > 0)) 
-    { 
+    if ((uri.length() > 0) && (bucket.length() > 0) && (dbtoken.length() > 0) && (dborg.length() > 0))
+    {
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Init InfluxDB with uri: " + uri + ", org: " + dborg + ", token: *****");
-//        printf("vor V2 Init\n");
-
-
-////////////////////////////////////////// NEW ////////////////////////////////////////////
-//        InfluxDB_V2_Init(uri, bucket, dborg, dbtoken);
-//        InfluxDB_V2_Init(uri, bucket, dborg, dbtoken); 
         influxdb.InfluxDBInitV2(uri, bucket, dborg, dbtoken);
-////////////////////////////////////////// NEW ////////////////////////////////////////////
-
-//        printf("nach V2 Init\n");
         InfluxDBenable = true;
-    } else {
+    }
+    else
+    {
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "InfluxDBv2 (Verion2 !!!) init skipped as we are missing some parameters");
     }
-   
+
     return true;
 }
 
@@ -147,55 +142,50 @@ string ClassFlowInfluxDBv2::GetInfluxDBMeasurement()
 }
 */
 
-void ClassFlowInfluxDBv2::handleFieldname(string _decsep, string _value)
+void ClassFlowInfluxDBv2::handleFieldname(std::string _decsep, std::string _value)
 {
-    string _digit, _decpos;
+    std::string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-//    ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
+
     if (_pospunkt > -1)
+    {
         _digit = _decsep.substr(0, _pospunkt);
-    else
-        _digit = "default";
+    }
+
     for (int j = 0; j < flowpostprocessing->NUMBERS.size(); ++j)
     {
-        if (_digit == "default")                        //  Set to default first (if nothing else is set)
-        {
-            flowpostprocessing->NUMBERS[j]->FieldV2 = _value;
-        }
-        if (flowpostprocessing->NUMBERS[j]->name == _digit)
+        if ((_digit == "default") || (flowpostprocessing->NUMBERS[j]->name == _digit))
         {
             flowpostprocessing->NUMBERS[j]->FieldV2 = _value;
         }
     }
 }
 
-void ClassFlowInfluxDBv2::handleMeasurement(string _decsep, string _value)
+void ClassFlowInfluxDBv2::handleMeasurement(std::string _decsep, std::string _value)
 {
-    string _digit, _decpos;
+    std::string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-//    ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
+
     if (_pospunkt > -1)
+    {
         _digit = _decsep.substr(0, _pospunkt);
-    else
-        _digit = "default";
+    }
+
     for (int j = 0; j < flowpostprocessing->NUMBERS.size(); ++j)
     {
-        if (_digit == "default")                        //  Set to default first (if nothing else is set)
-        {
-            flowpostprocessing->NUMBERS[j]->MeasurementV2 = _value;
-        }
-        if (flowpostprocessing->NUMBERS[j]->name == _digit)
+        if ((_digit == "default") || (flowpostprocessing->NUMBERS[j]->name == _digit))
         {
             flowpostprocessing->NUMBERS[j]->MeasurementV2 = _value;
         }
     }
 }
-
 
 bool ClassFlowInfluxDBv2::doFlow(string zwtime)
 {
     if (!InfluxDBenable)
+    {
         return true;
+    }
 
     std::string measurement;
     std::string result;
@@ -207,21 +197,19 @@ bool ClassFlowInfluxDBv2::doFlow(string zwtime)
     string zw = "";
     string namenumber = "";
 
-
     if (flowpostprocessing)
     {
-        std::vector<NumberPost*>* NUMBERS = flowpostprocessing->GetNumbers();
+        std::vector<NumberPost *> *NUMBERS = flowpostprocessing->GetNumbers();
 
         for (int i = 0; i < (*NUMBERS).size(); ++i)
         {
             measurement = (*NUMBERS)[i]->MeasurementV2;
-            result =  (*NUMBERS)[i]->ReturnValue;
-            resultraw =  (*NUMBERS)[i]->ReturnRawValue;
+            result = (*NUMBERS)[i]->ReturnValue;
+            resultraw = (*NUMBERS)[i]->ReturnRawValue;
             resulterror = (*NUMBERS)[i]->ErrorMessageText;
             resultrate = (*NUMBERS)[i]->ReturnRateValue;
             resulttimestamp = (*NUMBERS)[i]->timeStamp;
             resulttimeutc = (*NUMBERS)[i]->timeStampTimeUTC;
-
 
             if ((*NUMBERS)[i]->FieldV2.length() > 0)
             {
@@ -231,22 +219,27 @@ bool ClassFlowInfluxDBv2::doFlow(string zwtime)
             {
                 namenumber = (*NUMBERS)[i]->name;
                 if (namenumber == "default")
+                {
                     namenumber = "value";
+                }
                 else
+                {
                     namenumber = namenumber + "/value";
+                }
             }
-            
+
             printf("vor sende Influx_DB_V2 - namenumber. %s, result: %s, timestampt: %s", namenumber.c_str(), result.c_str(), resulttimestamp.c_str());
 
-            if (result.length() > 0)   
+            if (result.length() > 0)
+            {
                 influxdb.InfluxDBPublish(measurement, namenumber, result, resulttimeutc);
-//                InfluxDB_V2_Publish(measurement, namenumber, result, resulttimeutc);
+            }
         }
     }
-   
+
     OldValue = result;
-    
+
     return true;
 }
 
-#endif //ENABLE_INFLUXDB
+#endif // ENABLE_INFLUXDB

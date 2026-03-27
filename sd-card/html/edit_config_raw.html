@@ -60,12 +60,14 @@
 		var canvas = document.getElementById('canvas'),
 			domainname = getDomainname(); 
 
-
 	function LoadConfigNeu() {
-		domainname = getDomainname();  
-		loadConfig(domainname); 	
+        if (!loadConfig(domainname)) {
+			firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
+			return;
+        }
+
 		document.getElementById("inputTextToSave").value = getConfig();
-		}
+	}
 
 	function saveTextAsFile()
 	{
@@ -87,6 +89,5 @@
 	LoadConfigNeu();
 	
 	</script>
- 
 </body>
 </html>

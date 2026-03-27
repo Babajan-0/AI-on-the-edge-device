@@ -3,18 +3,16 @@
 #ifndef SERVEROTA_H
 #define SERVEROTA_H
 
+#include <string>
 #include <esp_log.h>
-
 #include <esp_http_server.h>
 
-#include <string>
-
+void CheckOTAUpdate(void);
+void doReboot(void);
+void doRebootOTA(void);
+void hard_restart(void);
+void CheckUpdate(void);
 
 void register_server_ota_sdcard_uri(httpd_handle_t server);
-void CheckOTAUpdate();
-void doReboot();
-void doRebootOTA();
-void hard_restart();
-void CheckUpdate();
 
-#endif //SERVEROTA_H
+#endif // SERVEROTA_H

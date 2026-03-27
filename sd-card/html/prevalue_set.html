@@ -129,9 +129,6 @@
         </tr>	 
     </table>
 
-</body>
-</html>
-
 <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
 <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>  
 <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
@@ -141,8 +138,8 @@
 <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>  
 
 <script type="text/javascript">
- 	var domainname = getDomainname(); 
-  var	NUMBERS;
+var domainname = getDomainname(); 
+var NUMBERS;
 
 function setprevalue() {
 	var inputVal = document.getElementById("myInput").value;
@@ -209,7 +206,6 @@ function loadPrevalue(_domainname) {
   }
 }
 
-
 function numberChanged(){
   loadPrevalue(domainname);
 }
@@ -240,14 +236,18 @@ function UpdateNUMBERS(_sel){
     loadPrevalue(domainname);
 }
 
-
 function init(){
-  domainname = getDomainname();
-  loadConfig(domainname); 
-  ParseConfig();
-  UpdateNUMBERS();
-  loadPrevalue(domainname);
+    if (!loadConfig(domainname)) {
+        firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
+        return;
+    } 
+  
+    ParseConfig();
+    UpdateNUMBERS();
+    loadPrevalue(domainname);
 }
 
 init();
 </script>
+</body>
+</html>

@@ -91,8 +91,8 @@ string toUpper(string in);
 
 time_t addDays(time_t startTime, int days);
 
-std::vector<string> HelperZerlegeZeile(std::string input, std::string _delimiter);
-std::vector<std::string> ZerlegeZeile(std::string input, std::string delimiter = " =, \t");
+std::vector<string> SplitLineHelper(std::string input, std::string _delimiter);
+std::vector<std::string> SplitLine(std::string input, std::string delimiter = " =, \t");
 
 ///////////////////////////
 size_t getInternalESPHeapSize();
@@ -139,5 +139,8 @@ bool alphanumericToBoolean(std::string &input);
 int clipInt(int input, int high, int low);
 bool numericStrToBool(std::string input);
 bool stringToBoolean(std::string input);
+
+int get_value_or_default_int(int _input, int _high, int _low, int _default);
+int get_value_or_default_uint(int _input, int _high, int _default);
 
 #endif // HELPER_H

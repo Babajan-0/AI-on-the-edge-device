@@ -10,25 +10,27 @@
 
 #include <string>
 
-using namespace std;
-
 class ClassFlowAlignment : public ClassFlow
 {
 protected:
-    float initialrotate;
-    bool initialflip;
-    bool use_antialiasing;
-    RefInfo References[2];
-    int anz_ref;
-    string namerawimage;
-    bool SaveAllFiles;
     CAlignAndCutImage *AlignAndCutImage;
-    std::string FileStoreRefAlignment;
-    float SAD_criteria;
+
+    RefInfo References[2];
+    int anz_ref = 0;
+
+    float initialrotate = 0.0f;
+    bool initialflip = false;
+    bool use_antialiasing = true;
+
+    bool SaveAllFiles = false;
+    std::string namerawimage = "/sdcard/img_tmp/raw.jpg";
+    std::string FileStoreRefAlignment = "/sdcard/config/align.txt";
+
+    float SAD_criteria = 0.05;
 
     void SetInitialParameter(void);
     bool LoadReferenceAlignmentValues(void);
-    void SaveReferenceAlignmentValues();
+    void SaveReferenceAlignmentValues(void);
 
 public:
     CImageBasis *ImageBasis, *ImageTMP;
@@ -45,6 +47,7 @@ public:
     bool ReadParameter(FILE *pfile, string &aktparamgraph);
     bool doFlow(string time);
     string getHTMLSingleStep(string host);
+
     string name() { return "ClassFlowAlignment"; };
 };
 

@@ -7,15 +7,13 @@
 #include <string>
 #include <esp_http_server.h>
 
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include <math.h>
 
 #include "../stb/stb_image.h"
 #include "../stb/stb_image_write.h"
-#include "../stb/stb_image_resize.h"
-// must be changed for newer versions
-// #include "../stb/deprecated/stb_image_resize.h"
+#include "../stb/deprecated/stb_image_resize.h"
 
 #include "esp_heap_caps.h"
 
@@ -57,6 +55,8 @@ public:
     uint8_t GetPixelColor(int x, int y, int ch);
     void Negative(void);
     void Contrast(float _contrast);
+    void PrepareBrightImageEnhanced(float _gamma, float _contrast, bool _applyMedian);
+
     bool ImageOkay();
     bool CopyFromMemory(uint8_t *_source, int _size);
 
@@ -75,7 +75,7 @@ public:
     void ImageResize(int _new_dx, int _new_dy, CImageBasis *_target);
     void crop_image(unsigned short cropLeft, unsigned short cropRight, unsigned short cropTop, unsigned short cropBottom);
 
-    void ImageLoadFromMemory(uint8_t *_buffer, int len);
+    bool ImageLoadFromMemory(uint8_t *_buffer, int len);
 
     ImageData *writeToMemoryAsJPG(const int quality = 90);
     void writeToMemoryAsJPG(ImageData *_Image_Data, const int quality = 90);

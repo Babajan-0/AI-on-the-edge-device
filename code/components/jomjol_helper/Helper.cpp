@@ -18,7 +18,7 @@
 #include <esp_mac.h>
 #include <esp_timer.h>
 
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "ClassLogFile.h"
 
@@ -505,7 +505,6 @@ string trim(string istring, string adddelimiter)
 size_t findDelimiterPos(string input, string delimiter)
 {
 	size_t pos = std::string::npos;
-	// size_t zw;
 	string akt_del;
 
 	for (int anz = 0; anz < delimiter.length(); ++anz)
@@ -531,10 +530,7 @@ size_t findDelimiterPos(string input, string delimiter)
 
 bool RenameFile(string from, string to)
 {
-	// ESP_LOGI(logTag, "Renaming File: %s", from.c_str());
 	FILE *fpSourceFile = fopen(from.c_str(), "rb");
-
-	// Sourcefile does not exist otherwise there is a mistake when renaming!
 	if (!fpSourceFile)
 	{
 		ESP_LOGE(TAG, "RenameFile: File %s does not exist!", from.c_str());
@@ -549,10 +545,7 @@ bool RenameFile(string from, string to)
 
 bool RenameFolder(string from, string to)
 {
-	// ESP_LOGI(logTag, "Renaming Folder: %s", from.c_str());
 	DIR *fpSourceFolder = opendir(from.c_str());
-
-	// Sourcefolder does not exist otherwise there is a mistake when renaming!
 	if (!fpSourceFolder)
 	{
 		ESP_LOGE(TAG, "RenameFolder: Folder %s does not exist!", from.c_str());
@@ -568,8 +561,6 @@ bool RenameFolder(string from, string to)
 bool FileExists(string filename)
 {
 	FILE *fpSourceFile = fopen(filename.c_str(), "rb");
-
-	// Sourcefile does not exist
 	if (!fpSourceFile)
 	{
 		return false;
@@ -583,8 +574,6 @@ bool FileExists(string filename)
 bool FolderExists(string foldername)
 {
 	DIR *fpSourceFolder = opendir(foldername.c_str());
-
-	// Sourcefolder does not exist
 	if (!fpSourceFolder)
 	{
 		return false;
@@ -597,11 +586,7 @@ bool FolderExists(string foldername)
 
 bool DeleteFile(string filename)
 {
-	// ESP_LOGI(logTag, "Deleting file: %s", filename.c_str());
-	/* Delete file */
 	FILE *fpSourceFile = fopen(filename.c_str(), "rb");
-
-	// Sourcefile does not exist otherwise there is a mistake in copying!
 	if (!fpSourceFile)
 	{
 		ESP_LOGD(TAG, "DeleteFile: File %s existiert nicht!", filename.c_str());
@@ -625,10 +610,7 @@ bool CopyFile(string input, string output)
 		return false;
 	}
 
-	char cTemp;
 	FILE *fpSourceFile = fopen(input.c_str(), "rb");
-
-	// Sourcefile existiert nicht sonst gibt es einen Fehler beim Kopierversuch!
 	if (!fpSourceFile)
 	{
 		ESP_LOGD(TAG, "File %s existiert nicht!", input.c_str());
@@ -636,8 +618,16 @@ bool CopyFile(string input, string output)
 	}
 
 	FILE *fpTargetFile = fopen(output.c_str(), "wb");
+	if (!fpTargetFile)
+	{
+		ESP_LOGD(TAG, "File %s konnte nicht erstellt werden!", output.c_str());
+		fclose(fpSourceFile);
+		return false;
+	}
 
 	// Code Section
+
+	char cTemp;
 
 	// Read From The Source File - "Copy"
 	while (fread(&cTemp, 1, 1, fpSourceFile) == 1)
@@ -649,6 +639,7 @@ bool CopyFile(string input, string output)
 	// Close The Files
 	fclose(fpSourceFile);
 	fclose(fpTargetFile);
+
 	ESP_LOGD(TAG, "File copied: %s to %s", input.c_str(), output.c_str());
 
 	return true;
@@ -663,11 +654,7 @@ string getFileFullFileName(string filename)
 		return "";
 	}
 
-	//	ESP_LOGD(TAG, "Last position: %d", lastpos);
-
-	string zw = filename.substr(lastpos + 1, filename.size() - lastpos);
-
-	return zw;
+	return filename.substr(lastpos + 1, filename.size() - lastpos);
 }
 
 string getDirectory(string filename)
@@ -684,10 +671,7 @@ string getDirectory(string filename)
 		return "";
 	}
 
-	//	ESP_LOGD(TAG, "Directory: %d", lastpos);
-
-	string zw = filename.substr(0, lastpos - 1);
-	return zw;
+	return filename.substr(0, lastpos - 1);
 }
 
 string getFileType(string filename)
@@ -705,10 +689,7 @@ string getFileType(string filename)
 		return "";
 	}
 
-	string zw = filename.substr(lastpos + 1, filename.size() - lastpos);
-	zw = toUpper(zw);
-
-	return zw;
+	return toUpper(filename.substr(lastpos + 1, filename.size() - lastpos));
 }
 
 /* recursive mkdir */
@@ -865,7 +846,7 @@ int removeFolder(const char *folderPath, const char *logTag)
 	return deleted;
 }
 
-std::vector<string> HelperZerlegeZeile(std::string input, std::string _delimiter = "")
+std::vector<string> SplitLineHelper(std::string input, std::string _delimiter = "")
 {
 	std::vector<string> Output;
 	std::string delimiter = " =,";
@@ -875,10 +856,10 @@ std::vector<string> HelperZerlegeZeile(std::string input, std::string _delimiter
 		delimiter = _delimiter;
 	}
 
-	return ZerlegeZeile(input, delimiter);
+	return SplitLine(input, delimiter);
 }
 
-std::vector<string> ZerlegeZeile(std::string input, std::string delimiter)
+std::vector<string> SplitLine(std::string input, std::string delimiter)
 {
 	std::vector<string> Output;
 	/* The input can have multiple formats:
@@ -1258,8 +1239,6 @@ int getSystemStatus(void)
 
 bool isSetSystemStatusFlag(SystemStatusFlag_t flag)
 {
-	// ESP_LOGE(TAG, "Flag (0x%08X) is set (0x%08X): %d", flag, systemStatus , ((systemStatus & flag) == flag));
-
 	if ((systemStatus & flag) == flag)
 	{
 		return true;
@@ -1533,4 +1512,24 @@ bool numericStrToBool(std::string input)
 bool stringToBoolean(std::string input)
 {
 	return (input == "TRUE");
+}
+
+int get_value_or_default_int(int _input, int _high, int _low, int _default)
+{
+	if ((_input < _low) || (_input > _high))
+	{
+		_input = _default;
+	}
+
+	return _input;
+}
+
+int get_value_or_default_uint(int _input, int _high, int _default)
+{
+	if ((_input < 0) || (_input > _high))
+	{
+		_input = _default;
+	}
+
+	return _input;
 }

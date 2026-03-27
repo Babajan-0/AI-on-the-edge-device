@@ -5,7 +5,7 @@
 #include "server_ota.h"
 
 #include <esp_log.h>
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "esp_system.h"
 
@@ -16,7 +16,7 @@
 
 using namespace std;
 
-static const char *TAG = "C IMG BASIS";
+static const char *TAG = "CImageBasis";
 
 bool jpgFileTooLarge = false; // JPG creation verfication
 
@@ -417,7 +417,7 @@ esp_err_t CImageBasis::SendJPGtoHTTP(httpd_req_t *_req, const int quality)
 
 ////////////////////////////////////////////////////////////////////
 
-void CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
+bool CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
 {
 #ifdef HEAP_FRAGMENTATION_CHECK_ON
     heap_fragmentation_check("LoadFromMemory - start");
@@ -451,7 +451,7 @@ void CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
     {
         RGBImageRelease("LoadFromMemory");
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "stbi_load_from_memory failed");
-        return;
+        return false;
     }
 
     bpp = channels;
@@ -462,10 +462,10 @@ void CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
 
     if ((width * height * channels) == 0)
     {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Image with size 0 loaded --> reboot to be done! "
-                                                "Check that your camera module is working and connected properly.");
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Image with size 0 loaded!");
         LogFile.WriteHeapInfo("LoadFromMemory");
-        doReboot();
+        RGBImageRelease("LoadFromMemory");
+        return false;
     }
 
     RGBImageRelease("LoadFromMemory");
@@ -473,6 +473,8 @@ void CImageBasis::ImageLoadFromMemory(uint8_t *_buffer, int len)
 #ifdef HEAP_FRAGMENTATION_CHECK_ON
     heap_fragmentation_check("LoadFromMemory - end");
 #endif
+
+    return true;
 }
 
 bool CImageBasis::CopyFromMemory(uint8_t *_source, int _size)
@@ -765,6 +767,84 @@ void CImageBasis::Contrast(float _contrast)
 
 #ifdef HEAP_FRAGMENTATION_CHECK_ON
     heap_fragmentation_check("Contrast - end");
+#endif
+}
+
+// --- Erweiterte Bildvorbereitung für helle Bilder ---
+// _gamma < 1 dunkelt helle Bereiche ab (z.B. 0.8)
+// _contrast in [-20..0] reduziert leichte Überbelichtung (z.B. -10)
+// _applyMedian true → leichter 3x3 Medianfilter
+void CImageBasis::PrepareBrightImageEnhanced(float _gamma, float _contrast, bool _applyMedian)
+{
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("PrepareBrightImageEnhanced() - start");
+#endif
+
+    RGBImageLock("PrepareBrightImageEnhanced");
+
+    // --- 1. Gamma & Kontrast vorberechnen ---
+    float invGamma = 1.0f / _gamma;
+    float factor = (_contrast / 100.0f) + 1.0f;
+    float intercept = 128.0f * (1.0f - factor);
+
+    // --- 2. Pixelwerte korrigieren (Gamma + Kontrast) ---
+    for (int i = 0; i < width * height * channels; ++i)
+    {
+        float val = rgb_image[i] / 255.0f;
+        val = powf(val, invGamma);
+        int tmp = int(val * 255.0f * factor + intercept);
+        rgb_image[i] = (uint8_t)std::clamp(tmp, 0, 255);
+    }
+
+    // --- 3. Histogrammstreckung / Light Stretching ---
+    uint8_t minVal = 255, maxVal = 0;
+    for (int i = 0; i < width * height * channels; ++i)
+    {
+        minVal = std::min(minVal, rgb_image[i]);
+        maxVal = std::max(maxVal, rgb_image[i]);
+    }
+
+    if (maxVal > minVal)
+    {
+        float scale = 255.0f / (maxVal - minVal);
+        for (int i = 0; i < width * height * channels; ++i)
+        {
+            int tmp = int((rgb_image[i] - minVal) * scale);
+            rgb_image[i] = (uint8_t)std::clamp(tmp, 0, 255);
+        }
+    }
+
+    // --- 4. Optional: leichter 3x3 Medianfilter für Rauschen ---
+    if (_applyMedian && width > 2 && height > 2)
+    {
+        std::vector<uint8_t> temp(rgb_image, rgb_image + width * height * channels);
+        for (int y = 1; y < height - 1; ++y)
+        {
+            for (int x = 1; x < width - 1; ++x)
+            {
+                for (int c = 0; c < channels; ++c)
+                {
+                    uint8_t window[9] = {
+                        temp[((y - 1) * width + (x - 1)) * channels + c],
+                        temp[((y - 1) * width + x) * channels + c],
+                        temp[((y - 1) * width + (x + 1)) * channels + c],
+                        temp[(y * width + (x - 1)) * channels + c],
+                        temp[(y * width + x) * channels + c],
+                        temp[(y * width + (x + 1)) * channels + c],
+                        temp[((y + 1) * width + (x - 1)) * channels + c],
+                        temp[((y + 1) * width + x) * channels + c],
+                        temp[((y + 1) * width + (x + 1)) * channels + c]};
+                    std::sort(window, window + 9);
+                    rgb_image[(y * width + x) * channels + c] = window[4]; // Median
+                }
+            }
+        }
+    }
+
+    RGBImageRelease("PrepareBrightImageEnhanced");
+
+#ifdef HEAP_FRAGMENTATION_CHECK_ON
+    heap_fragmentation_check("PrepareBrightImageEnhanced() - end");
 #endif
 }
 

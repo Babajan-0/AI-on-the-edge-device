@@ -9,15 +9,15 @@
 #include <iomanip>
 #include <sstream>
 
-#include "../../include/defines.h"
+#include "defines.h"
 #include "Helper.h"
 #include "statusled.h"
 
 #include "esp_camera.h"
 #include "time_sntp.h"
-#include "ClassControllCamera.h"
+#include "ClassControlCamera.h"
 
-#include "ClassFlowControll.h"
+#include "ClassFlowControl.h"
 
 #include "ClassLogFile.h"
 #include "server_GPIO.h"
@@ -29,13 +29,14 @@
 #include "psram.h"
 #include "basic_auth.h"
 
+static const char *TAG = "MainFlowControl";
+
 // support IDF 5.x
 #ifndef portTICK_RATE_MS
 #define portTICK_RATE_MS portTICK_PERIOD_MS
 #endif
 
-ClassFlowControll flowctrl;
-camera_flow_config_temp_t CFstatus;
+ClassFlowControl flowctrl;
 
 TaskHandle_t xHandletask_autodoFlow = NULL;
 
@@ -48,22 +49,33 @@ bool autostartIsEnabled = false;
 int countRounds = 0;
 bool isPlannedReboot = false;
 
-static const char *TAG = "MAINCTRL";
-
 // #define DEBUG_DETAIL_ON
 // #define HEAP_FRAGMENTATION_CHECK_ON
 
+static esp_err_t send_response(httpd_req_t *req, const char *msg)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    return httpd_resp_send(req, msg, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t send_response_err(httpd_req_t *req, const char *msg)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, msg);
+    return ESP_ERR_NOT_FOUND;
+}
+
 void CheckIsPlannedReboot(void)
 {
-    FILE *pfile;
-
-    if ((pfile = fopen("/sdcard/reboot.txt", "r")) == NULL)
+    FILE *pFile = fopen("/sdcard/reboot.txt", "r");
+    if (pFile == NULL)
     {
         // LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Initial boot or not a planned reboot");
         isPlannedReboot = false;
     }
     else
     {
+        fclose(pFile);
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Planned reboot");
         DeleteFile("/sdcard/reboot.txt"); // Prevent Boot Loop!!!
         isPlannedReboot = true;
@@ -145,166 +157,6 @@ bool doflow(void)
     return true;
 }
 
-esp_err_t setCCstatusToCFstatus(void)
-{
-    CFstatus.CamSensor_id = CCstatus.CamSensor_id;
-
-    CFstatus.ImageFrameSize = CCstatus.ImageFrameSize;
-
-    CFstatus.ImageContrast = CCstatus.ImageContrast;
-    CFstatus.ImageBrightness = CCstatus.ImageBrightness;
-    CFstatus.ImageSaturation = CCstatus.ImageSaturation;
-
-    CFstatus.ImageQuality = CCstatus.ImageQuality;
-
-    CFstatus.ImageGainceiling = CCstatus.ImageGainceiling;
-
-    CFstatus.ImageAgc = CCstatus.ImageAgc;
-    CFstatus.ImageAec = CCstatus.ImageAec;
-    CFstatus.ImageHmirror = CCstatus.ImageHmirror;
-    CFstatus.ImageVflip = CCstatus.ImageVflip;
-
-    CFstatus.ImageAwb = CCstatus.ImageAwb;
-    CFstatus.ImageAec2 = CCstatus.ImageAec2;
-    CFstatus.ImageAecValue = CCstatus.ImageAecValue;
-    CFstatus.ImageSpecialEffect = CCstatus.ImageSpecialEffect;
-    CFstatus.ImageWbMode = CCstatus.ImageWbMode;
-    CFstatus.ImageAeLevel = CCstatus.ImageAeLevel;
-
-    CFstatus.ImageDcw = CCstatus.ImageDcw;
-    CFstatus.ImageBpc = CCstatus.ImageBpc;
-    CFstatus.ImageWpc = CCstatus.ImageWpc;
-    CFstatus.ImageAwbGain = CCstatus.ImageAwbGain;
-    CFstatus.ImageAgcGain = CCstatus.ImageAgcGain;
-
-    CFstatus.ImageRawGma = CCstatus.ImageRawGma;
-    CFstatus.ImageLenc = CCstatus.ImageLenc;
-
-    CFstatus.ImageSharpness = CCstatus.ImageSharpness;
-    CFstatus.ImageAutoSharpness = CCstatus.ImageAutoSharpness;
-
-    CFstatus.ImageDenoiseLevel = CCstatus.ImageDenoiseLevel;
-
-    CFstatus.ImageLedIntensity = CCstatus.ImageLedIntensity;
-
-    CFstatus.ImageZoomEnabled = CCstatus.ImageZoomEnabled;
-    CFstatus.ImageZoomOffsetX = CCstatus.ImageZoomOffsetX;
-    CFstatus.ImageZoomOffsetY = CCstatus.ImageZoomOffsetY;
-    CFstatus.ImageZoomSize = CCstatus.ImageZoomSize;
-
-    CFstatus.WaitBeforePicture = CCstatus.WaitBeforePicture;
-
-    return ESP_OK;
-}
-
-esp_err_t setCFstatusToCCstatus(void)
-{
-    // CCstatus.CamSensor_id = CFstatus.CamSensor_id;
-
-    CCstatus.ImageFrameSize = CFstatus.ImageFrameSize;
-
-    CCstatus.ImageContrast = CFstatus.ImageContrast;
-    CCstatus.ImageBrightness = CFstatus.ImageBrightness;
-    CCstatus.ImageSaturation = CFstatus.ImageSaturation;
-
-    CCstatus.ImageQuality = CFstatus.ImageQuality;
-
-    CCstatus.ImageGainceiling = CFstatus.ImageGainceiling;
-
-    CCstatus.ImageAgc = CFstatus.ImageAgc;
-    CCstatus.ImageAec = CFstatus.ImageAec;
-    CCstatus.ImageHmirror = CFstatus.ImageHmirror;
-    CCstatus.ImageVflip = CFstatus.ImageVflip;
-
-    CCstatus.ImageAwb = CFstatus.ImageAwb;
-    CCstatus.ImageAec2 = CFstatus.ImageAec2;
-    CCstatus.ImageAecValue = CFstatus.ImageAecValue;
-    CCstatus.ImageSpecialEffect = CFstatus.ImageSpecialEffect;
-    CCstatus.ImageWbMode = CFstatus.ImageWbMode;
-    CCstatus.ImageAeLevel = CFstatus.ImageAeLevel;
-
-    CCstatus.ImageDcw = CFstatus.ImageDcw;
-    CCstatus.ImageBpc = CFstatus.ImageBpc;
-    CCstatus.ImageWpc = CFstatus.ImageWpc;
-    CCstatus.ImageAwbGain = CFstatus.ImageAwbGain;
-    CCstatus.ImageAgcGain = CFstatus.ImageAgcGain;
-
-    CCstatus.ImageRawGma = CFstatus.ImageRawGma;
-    CCstatus.ImageLenc = CFstatus.ImageLenc;
-
-    CCstatus.ImageSharpness = CFstatus.ImageSharpness;
-    CCstatus.ImageAutoSharpness = CFstatus.ImageAutoSharpness;
-
-    CCstatus.ImageDenoiseLevel = CFstatus.ImageDenoiseLevel;
-
-    CCstatus.ImageLedIntensity = CFstatus.ImageLedIntensity;
-
-    CCstatus.ImageZoomEnabled = CFstatus.ImageZoomEnabled;
-    CCstatus.ImageZoomOffsetX = CFstatus.ImageZoomOffsetX;
-    CCstatus.ImageZoomOffsetY = CFstatus.ImageZoomOffsetY;
-    CCstatus.ImageZoomSize = CFstatus.ImageZoomSize;
-
-    CCstatus.WaitBeforePicture = CFstatus.WaitBeforePicture;
-
-    return ESP_OK;
-}
-
-esp_err_t setCFstatusToCam(void)
-{
-    sensor_t *s = esp_camera_sensor_get();
-
-    if (s != NULL)
-    {
-        s->set_framesize(s, CFstatus.ImageFrameSize);
-
-        // s->set_contrast(s, CFstatus.ImageContrast);     // -2 to 2
-        // s->set_brightness(s, CFstatus.ImageBrightness); // -2 to 2
-        Camera.SetCamContrastBrightness(s, CFstatus.ImageContrast, CFstatus.ImageBrightness);
-
-        s->set_saturation(s, CFstatus.ImageSaturation); // -2 to 2
-
-        s->set_quality(s, CFstatus.ImageQuality); // 0 - 63
-
-        // s->set_gainceiling(s, CFstatus.ImageGainceiling); // Image gain (GAINCEILING_x2, x4, x8, x16, x32, x64 or x128)
-        Camera.SetCamGainceiling(s, CFstatus.ImageGainceiling);
-
-        s->set_gain_ctrl(s, CFstatus.ImageAgc);     // 0 = disable , 1 = enable
-        s->set_exposure_ctrl(s, CFstatus.ImageAec); // 0 = disable , 1 = enable
-        s->set_hmirror(s, CFstatus.ImageHmirror);   // 0 = disable , 1 = enable
-        s->set_vflip(s, CFstatus.ImageVflip);       // 0 = disable , 1 = enable
-
-        s->set_whitebal(s, CFstatus.ImageAwb);       // 0 = disable , 1 = enable
-        s->set_aec2(s, CFstatus.ImageAec2);          // 0 = disable , 1 = enable
-        s->set_aec_value(s, CFstatus.ImageAecValue); // 0 to 1200
-        // s->set_special_effect(s, CFstatus.ImageSpecialEffect); // 0 to 6 (0 - No Effect, 1 - Negative, 2 - Grayscale, 3 - Red Tint, 4 - Green Tint, 5 - Blue Tint, 6 - Sepia)
-        Camera.SetCamSpecialEffect(s, CFstatus.ImageSpecialEffect);
-        s->set_wb_mode(s, CFstatus.ImageWbMode);   // 0 to 4 - if awb_gain enabled (0 - Auto, 1 - Sunny, 2 - Cloudy, 3 - Office, 4 - Home)
-        s->set_ae_level(s, CFstatus.ImageAeLevel); // -2 to 2
-
-        s->set_dcw(s, CFstatus.ImageDcw);          // 0 = disable , 1 = enable
-        s->set_bpc(s, CFstatus.ImageBpc);          // 0 = disable , 1 = enable
-        s->set_wpc(s, CFstatus.ImageWpc);          // 0 = disable , 1 = enable
-        s->set_awb_gain(s, CFstatus.ImageAwbGain); // 0 = disable , 1 = enable
-        s->set_agc_gain(s, CFstatus.ImageAgcGain); // 0 to 30
-
-        s->set_raw_gma(s, CFstatus.ImageRawGma); // 0 = disable , 1 = enable
-        s->set_lenc(s, CFstatus.ImageLenc);      // 0 = disable , 1 = enable
-
-        // s->set_sharpness(s, CFstatus.ImageSharpness);   // auto-sharpness is not officially supported, default to 0
-        Camera.SetCamSharpness(CFstatus.ImageAutoSharpness, CFstatus.ImageSharpness);
-        s->set_denoise(s, CFstatus.ImageDenoiseLevel); // The OV2640 does not support it, OV3660 and OV5640 (0 to 8)
-
-        TickType_t xDelay2 = 100 / portTICK_PERIOD_MS;
-        vTaskDelay(xDelay2);
-
-        return ESP_OK;
-    }
-    else
-    {
-        return ESP_FAIL;
-    }
-}
-
 esp_err_t handler_get_heap(httpd_req_t *req)
 {
 #ifdef DEBUG_DETAIL_ON
@@ -328,22 +180,18 @@ esp_err_t handler_get_heap(httpd_req_t *req)
     }
 #endif
 
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-
     if (zw.length() > 0)
     {
-        httpd_resp_send(req, zw.c_str(), zw.length());
+        return send_response(req, zw.c_str());
     }
     else
     {
-        httpd_resp_send(req, NULL, 0);
+        return send_response(req, NULL);
     }
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_get_heap - Done");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_init(httpd_req_t *req)
@@ -353,20 +201,15 @@ esp_err_t handler_init(httpd_req_t *req)
     ESP_LOGD(TAG, "handler_doinit uri: %s", req->uri);
 #endif
 
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    const char *resp_str = "Init started<br>";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    send_response(req, "Init started<br>");
 
     doInit();
 
-    resp_str = "Init done<br>";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    return httpd_resp_send(req, "Init done<br>", HTTPD_RESP_USE_STRLEN);
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_init - Done");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_stream(httpd_req_t *req)
@@ -382,7 +225,6 @@ esp_err_t handler_stream(httpd_req_t *req)
 
     if (httpd_req_get_url_query_str(req, _query, 50) == ESP_OK)
     {
-        //        ESP_LOGD(TAG, "Query: %s", _query);
         if (httpd_query_key_value(_query, "flashlight", _value, 10) == ESP_OK)
         {
 #ifdef DEBUG_DETAIL_ON
@@ -395,13 +237,11 @@ esp_err_t handler_stream(httpd_req_t *req)
         }
     }
 
-    Camera.CaptureToStream(req, flashlightOn);
+    return Camera.capture_to_stream(req, flashlightOn);
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_stream - Done");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_flow_start(httpd_req_t *req)
@@ -412,26 +252,21 @@ esp_err_t handler_flow_start(httpd_req_t *req)
 
     ESP_LOGD(TAG, "handler_flow_start uri: %s", req->uri);
 
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-
     if (autostartIsEnabled)
     {
         xTaskAbortDelay(xHandletask_autodoFlow); // Delay will be aborted if task is in blocked (waiting) state. If task is already running, no action
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Flow start triggered by REST API /flow_start");
-        const char *resp_str = "The flow is going to be started immediately or is already running";
-        httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+        return send_response(req, "The flow is going to be started immediately or is already running");
     }
     else
     {
         LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Flow start triggered by REST API, but flow is not active!");
-        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Flow start triggered by REST API, but flow is not active");
+        return send_response_err(req, "Flow start triggered by REST API, but flow is not active");
     }
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_flow_start - Done");
 #endif
-
-    return ESP_OK;
 }
 
 #ifdef ENABLE_MQTT
@@ -477,11 +312,11 @@ esp_err_t handler_json(httpd_req_t *req)
         std::string zw = flowctrl.getJSON();
         if (zw.length() > 0)
         {
-            httpd_resp_send(req, zw.c_str(), zw.length());
+            return httpd_resp_send(req, zw.c_str(), zw.length());
         }
         else
         {
-            httpd_resp_send(req, NULL, 0);
+            return httpd_resp_send(req, NULL, 0);
         }
     }
     else
@@ -493,8 +328,6 @@ esp_err_t handler_json(httpd_req_t *req)
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_JSON - Done");
 #endif
-
-    return ESP_OK;
 }
 
 /**
@@ -526,7 +359,9 @@ esp_err_t handler_openmetrics(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
         httpd_resp_set_type(req, "text/plain"); // application/openmetrics-text is not yet supported by prometheus so we use text/plain for now
 
-        const string metricNamePrefix = "ai_on_the_edge_device";
+        string metricNamePrefix;
+        metricNamePrefix.reserve(1024); // verhindert Realloc
+        metricNamePrefix = "ai_on_the_edge_device";
 
         // get current measurement (flow)
         string response = createSequenceMetrics(metricNamePrefix, flowctrl.getNumbers());
@@ -547,7 +382,7 @@ esp_err_t handler_openmetrics(httpd_req_t *req)
         response += createMetric(metricNamePrefix + "_rounds_total", "data aquisition rounds since device startup", "counter", std::to_string(countRounds));
 
         // the response always contains at least the metadata (HELP, TYPE) for the MetricFamily so no length check is needed
-        httpd_resp_send(req, response.c_str(), response.length());
+        return httpd_resp_send(req, response.c_str(), response.length());
     }
     else
     {
@@ -558,269 +393,221 @@ esp_err_t handler_openmetrics(httpd_req_t *req)
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_openmetrics - Done");
 #endif
-
-    return ESP_OK;
 }
 
-esp_err_t handler_wasserzaehler(httpd_req_t *req)
+esp_err_t handler_value(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler water counter - Start");
-#endif
-
-    if (bTaskAutoFlowCreated)
+    if (!bTaskAutoFlowCreated)
     {
-        bool _rawValue = false;
-        bool _noerror = false;
-        bool _all = false;
-        std::string _type = "value";
-        std::string zw;
+        return send_response_err(req, "Flow not (yet) started: REST API /value not available!");
+    }
 
-        ESP_LOGD(TAG, "handler water counter uri: %s", req->uri);
+    char _query[100];
+    if (httpd_req_get_url_query_str(req, _query, sizeof(_query)) != ESP_OK)
+    {
+        // return send_response_err(req, "An incorrect query was made!");
+    }
 
-        char _query[100];
-        char _size[10];
+    ESP_LOGD(TAG, "handler water counter uri: %s", req->uri);
 
-        if (httpd_req_get_url_query_str(req, _query, 100) == ESP_OK)
+    bool _rawValue = false;
+    bool _noerror = false;
+    bool _all = false;
+
+    char _type[10] = "value";
+    char _size[10];
+
+    if (httpd_query_key_value(_query, "all", _size, sizeof(_size)) == ESP_OK)
+    {
+        _all = true;
+    }
+    if (httpd_query_key_value(_query, "type", _size, sizeof(_size)) == ESP_OK)
+    {
+        strncpy(_type, _size, sizeof(_type));
+    }
+    if (httpd_query_key_value(_query, "rawvalue", _size, sizeof(_size)) == ESP_OK)
+    {
+        _rawValue = true;
+    }
+    if (httpd_query_key_value(_query, "noerror", _size, sizeof(_size)) == ESP_OK)
+    {
+        _noerror = true;
+    }
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+
+    // ---------------------------
+    // Case: all values requested
+    // ---------------------------
+    if (_all)
+    {
+        httpd_resp_set_type(req, "text/plain");
+
+        int _intype = READOUT_TYPE_VALUE;
+
+        if (strcmp(_type, "prevalue") == 0)
         {
-            //        ESP_LOGD(TAG, "Query: %s", _query);
-            if (httpd_query_key_value(_query, "all", _size, 10) == ESP_OK)
-            {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "all is found%s", _size);
-#endif
-                _all = true;
-            }
-
-            if (httpd_query_key_value(_query, "type", _size, 10) == ESP_OK)
-            {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "all is found: %s", _size);
-#endif
-                _type = std::string(_size);
-            }
-
-            if (httpd_query_key_value(_query, "rawvalue", _size, 10) == ESP_OK)
-            {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "rawvalue is found: %s", _size);
-#endif
-                _rawValue = true;
-            }
-
-            if (httpd_query_key_value(_query, "noerror", _size, 10) == ESP_OK)
-            {
-#ifdef DEBUG_DETAIL_ON
-                ESP_LOGD(TAG, "noerror is found: %s", _size);
-#endif
-                _noerror = true;
-            }
+            _intype = READOUT_TYPE_PREVALUE;
+        }
+        else if (strcmp(_type, "raw") == 0)
+        {
+            _intype = READOUT_TYPE_RAWVALUE;
+        }
+        else if (strcmp(_type, "error") == 0)
+        {
+            _intype = READOUT_TYPE_ERROR;
         }
 
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-
-        if (_all)
+        std::string allValues = flowctrl.getReadoutAll(_intype);
+        if (!allValues.empty())
         {
-            httpd_resp_set_type(req, "text/plain");
-            ESP_LOGD(TAG, "TYPE: %s", _type.c_str());
-            int _intype = READOUT_TYPE_VALUE;
-
-            if (_type == "prevalue")
-            {
-                _intype = READOUT_TYPE_PREVALUE;
-            }
-
-            if (_type == "raw")
-            {
-                _intype = READOUT_TYPE_RAWVALUE;
-            }
-
-            if (_type == "error")
-            {
-                _intype = READOUT_TYPE_ERROR;
-            }
-
-            zw = flowctrl.getReadoutAll(_intype);
-            ESP_LOGD(TAG, "ZW: %s", zw.c_str());
-
-            if (zw.length() > 0)
-            {
-                httpd_resp_send(req, zw.c_str(), zw.length());
-            }
-
-            return ESP_OK;
+            return httpd_resp_send(req, allValues.c_str(), HTTPD_RESP_USE_STRLEN);
         }
 
-        std::string *status = flowctrl.getActStatus();
-        std::string query = std::string(_query);
-        //    ESP_LOGD(TAG, "Query: %s, query.c_str());
+        return ESP_OK;
+    }
 
-        if (query.find("full") != std::string::npos)
+    // ---------------------------
+    // Full view check
+    // ---------------------------
+    char buf[256];
+    char valuebuf[16];
+    bool isFull = (strstr(_query, "full") != NULL);
+
+    char statusbuf[64];
+    strncpy(statusbuf, flowctrl.getActStatus()->c_str(), sizeof(statusbuf) - 1);
+    statusbuf[sizeof(statusbuf) - 1] = 0;
+
+    // ---------------------------
+    // Start HTML body if full requested
+    // ---------------------------
+    if (isFull)
+    {
+        httpd_resp_set_type(req, "text/html");
+
+        httpd_resp_sendstr_chunk(req, "<!DOCTYPE html><html lang=\"en\"xml:lang=\"en\"><head><meta charset=\"UTF-8\" /></head><body style=\"font-family: arial\">");
+
+        if ((countRounds <= 1) && (strcmp(statusbuf, "Flow finished") != 0))
         {
-            std::string txt;
-            txt = "<body style=\"font-family: arial\">";
-
-            if ((countRounds <= 1) && (*status != std::string("Flow finished")))
-            {
-                // First round not completed yet
-                txt += "<h3>Please wait for the first round to complete!</h3><h3>Current state: " + *status + "</h3>\n";
-            }
-            else
-            {
-                txt += "<h3>Value</h3>";
-            }
-
-            httpd_resp_sendstr_chunk(req, txt.c_str());
+            snprintf(buf, sizeof(buf), "<h3>Please wait for the first round to complete!</h3><h3>Current state: %s</h3>\n", statusbuf);
+            httpd_resp_sendstr_chunk(req, buf);
         }
-
-        zw = flowctrl.getReadout(_rawValue, _noerror, 0);
-
-        if (zw.length() > 0)
+        else
         {
-            httpd_resp_sendstr_chunk(req, zw.c_str());
+            httpd_resp_sendstr_chunk(req, "<h3>Value</h3>");
         }
+    }
 
-        if (query.find("full") != std::string::npos)
-        {
-            std::string txt, zw;
-
-            if ((countRounds <= 1) && (*status != std::string("Flow finished")))
-            {
-                // First round not completed yet
-                // Nothing to do
-            }
-            else
-            {
-                /* Digit ROIs */
-                txt = "<body style=\"font-family: arial\">";
-                txt += "<hr><h3>Recognized Digit ROIs (previous round)</h3>\n";
-                txt += "<table style=\"border-spacing: 5px\"><tr style=\"text-align: center; vertical-align: top;\">\n";
-
-                std::vector<HTMLInfo *> htmlinfodig;
-                htmlinfodig = flowctrl.GetAllDigit();
-
-                for (int i = 0; i < htmlinfodig.size(); ++i)
-                {
-                    if (flowctrl.GetTypeDigit() == Digit)
-                    {
-                        // Numbers greater than 10 and less than 0 indicate NaN, since a Roi can only have values ​​from 0 to 9.
-                        if ((htmlinfodig[i]->val >= 10) || (htmlinfodig[i]->val < 0))
-                        {
-                            zw = "NaN";
-                        }
-                        else
-                        {
-                            zw = std::to_string((int)htmlinfodig[i]->val);
-                        }
-
-                        txt += "<td style=\"width: 100px\"><h4>" + zw + "</h4><p><img src=\"/img_tmp/" + htmlinfodig[i]->filename + "\"></p></td>\n";
-                    }
-                    else
-                    {
-                        std::stringstream stream;
-                        stream << std::fixed << std::setprecision(1) << htmlinfodig[i]->val;
-                        zw = stream.str();
-
-                        // Numbers greater than 10 and less than 0 indicate NaN, since a Roi can only have values ​​from 0 to 9.
-                        if ((std::stod(zw) >= 10) || (std::stod(zw) < 0))
-                        {
-                            zw = "NaN";
-                        }
-
-                        txt += "<td style=\"width: 100px\"><h4>" + zw + "</h4><p><img src=\"/img_tmp/" + htmlinfodig[i]->filename + "\"></p></td>\n";
-                    }
-                    delete htmlinfodig[i];
-                }
-
-                htmlinfodig.clear();
-
-                txt += "</tr></table>\n";
-                httpd_resp_sendstr_chunk(req, txt.c_str());
-
-                /* Analog ROIs */
-                txt = "<hr><h3>Recognized Analog ROIs (previous round)</h3>\n";
-                txt += "<table style=\"border-spacing: 5px\"><tr style=\"text-align: center; vertical-align: top;\">\n";
-
-                std::vector<HTMLInfo *> htmlinfoana;
-                htmlinfoana = flowctrl.GetAllAnalog();
-
-                for (int i = 0; i < htmlinfoana.size(); ++i)
-                {
-                    std::stringstream stream;
-                    stream << std::fixed << std::setprecision(1) << htmlinfoana[i]->val;
-                    zw = stream.str();
-
-                    // Numbers greater than 10 and less than 0 indicate NaN, since a Roi can only have values ​​from 0 to 9.
-                    if ((std::stod(zw) >= 10) || (std::stod(zw) < 0))
-                    {
-                        zw = "NaN";
-                    }
-
-                    txt += "<td style=\"width: 150px;\"><h4>" + zw + "</h4><p><img src=\"/img_tmp/" + htmlinfoana[i]->filename + "\"></p></td>\n";
-                    delete htmlinfoana[i];
-                }
-
-                htmlinfoana.clear();
-
-                txt += "</tr>\n</table>\n";
-                httpd_resp_sendstr_chunk(req, txt.c_str());
-
-                /* Full Image
-                 * Only show it after the image got taken */
-                txt = "<hr><h3>Full Image (current round)</h3>\n";
-
-                if ((*status == std::string("Initialization")) ||
-                    (*status == std::string("Initialization (delayed)")) ||
-                    (*status == std::string("Take Image")))
-                {
-                    txt += "<p>Current state: " + *status + "</p>\n";
-                }
-                else
-                {
-                    txt += "<img src=\"/img_tmp/alg_roi.jpg\">\n";
-                }
-                httpd_resp_sendstr_chunk(req, txt.c_str());
-            }
-        }
-
-        /* Respond with an empty chunk to signal HTTP response completion */
-        httpd_resp_sendstr_chunk(req, NULL);
+    // ---------------------------
+    // Main readout
+    // ---------------------------
+    std::string tempRaw = flowctrl.getReadout(_rawValue, _noerror, 0);
+    if (!tempRaw.empty())
+    {
+        httpd_resp_sendstr_chunk(req, tempRaw.c_str());
     }
     else
     {
-        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Flow not (yet) started: REST API /value not available!");
-        return ESP_ERR_NOT_FOUND;
+        // httpd_resp_sendstr_chunk(req, "NaN");
     }
 
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_wasserzaehler - Done");
-#endif
+    // ---------------------------
+    // Full view: Digit + Analog + Image
+    // ---------------------------
+    if (isFull)
+    {
+        if ((countRounds <= 1) && (strcmp(statusbuf, "Flow finished") != 0))
+        {
+            httpd_resp_sendstr_chunk(req, "</body></html>");
+        }
+        else
+        {
+            // -------- Digit ROIs --------
+            httpd_resp_sendstr_chunk(req, "<hr><h3>Recognized Digit ROIs (previous round)</h3>\n<table style=\"border-spacing: 5px\"><tr style=\"text-align: center; vertical-align: top;\">\n");
 
-    return ESP_OK;
+            auto htmlinfodig = flowctrl.GetAllDigit();
+            for (auto *roi : htmlinfodig)
+            {
+                if ((roi->val < 0) || (roi->val >= 10))
+                {
+                    strcpy(valuebuf, "NaN");
+                }
+                else if (flowctrl.GetTypeDigit() == Digit)
+                {
+                    snprintf(valuebuf, sizeof(valuebuf), "%d", (int)roi->val);
+                }
+                else
+                {
+                    snprintf(valuebuf, sizeof(valuebuf), "%.1f", roi->val);
+                }
+
+                snprintf(buf, sizeof(buf), "<td style=\"width: 100px\"><h4>%s</h4><p><img src=\"/img_tmp/%s\"></p></td>\n", valuebuf, roi->filename.c_str());
+                httpd_resp_sendstr_chunk(req, buf);
+                delete roi;
+            }
+            htmlinfodig.clear();
+            httpd_resp_sendstr_chunk(req, "</tr></table>\n");
+
+            // -------- Analog ROIs --------
+            httpd_resp_sendstr_chunk(req, "<hr><h3>Recognized Analog ROIs (previous round)</h3>\n<table style=\"border-spacing: 5px\"><tr style=\"text-align: center; vertical-align: top;\">\n");
+
+            auto htmlinfoana = flowctrl.GetAllAnalog();
+            for (auto *roi : htmlinfoana)
+            {
+                if ((roi->val < 0) || (roi->val >= 10))
+                {
+                    strcpy(valuebuf, "NaN");
+                }
+                else
+                {
+                    snprintf(valuebuf, sizeof(valuebuf), "%.1f", roi->val);
+                }
+
+                snprintf(buf, sizeof(buf), "<td style=\"width: 150px;\"><h4>%s</h4><p><img src=\"/img_tmp/%s\"></p></td>\n", valuebuf, roi->filename.c_str());
+                httpd_resp_sendstr_chunk(req, buf);
+                delete roi;
+            }
+            htmlinfoana.clear();
+            httpd_resp_sendstr_chunk(req, "</tr></table>\n");
+
+            // -------- Full Image --------
+            httpd_resp_sendstr_chunk(req, "<hr><h3>Full Image (current round)</h3>\n");
+            if ((strcmp(statusbuf, "Initialization") == 0) || (strcmp(statusbuf, "Initialization (delayed)") == 0) || (strcmp(statusbuf, "Take Image") == 0))
+            {
+                snprintf(buf, sizeof(buf), "<p>Current state: %s</p>\n", statusbuf);
+                httpd_resp_sendstr_chunk(req, buf);
+            }
+            else
+            {
+                httpd_resp_sendstr_chunk(req, "<img src=\"/img_tmp/alg_roi.jpg\">\n");
+            }
+
+            // Close body
+            httpd_resp_sendstr_chunk(req, "</body></html>");
+        }
+    }
+
+    return httpd_resp_sendstr_chunk(req, NULL);
 }
 
 esp_err_t handler_editflow(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_editflow - Start");
-#endif
-
-    ESP_LOGD(TAG, "handler_editflow uri: %s", req->uri);
-
     char _query[512];
-    char _valuechar[30];
-    std::string _task;
-
-    if (httpd_req_get_url_query_str(req, _query, 512) == ESP_OK)
+    if (httpd_req_get_url_query_str(req, _query, 512) != ESP_OK)
     {
-        if (httpd_query_key_value(_query, "task", _valuechar, 30) == ESP_OK)
-        {
-#ifdef DEBUG_DETAIL_ON
-            ESP_LOGD(TAG, "task is found: %s", _valuechar);
-#endif
-            _task = std::string(_valuechar);
-        }
+        return send_response_err(req, "An incorrect query was made!");
     }
+
+    char _valuechar[30];
+    if (httpd_query_key_value(_query, "task", _valuechar, 30) != ESP_OK)
+    {
+        return send_response_err(req, "An incorrect task was made!");
+    }
+
+    std::string _task = std::string(_valuechar);
+
+    // wird beim Erstellen eines neuen Referenzbildes aufgerufen
+    std::string *sys_status = flowctrl.getActStatus();
 
     if (_task.compare("namenumbers") == 0)
     {
@@ -842,84 +629,99 @@ esp_err_t handler_editflow(httpd_req_t *req)
 
     if (_task.compare("copy") == 0)
     {
-        std::string in, out, zw;
+        std::string in, out;
 
-        httpd_query_key_value(_query, "in", _valuechar, 30);
-        in = std::string(_valuechar);
-        httpd_query_key_value(_query, "out", _valuechar, 30);
-        out = std::string(_valuechar);
+        if (httpd_query_key_value(_query, "in", _valuechar, 30) == ESP_OK)
+        {
+            in = std::string(_valuechar);
+        }
 
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "in: %s", in.c_str());
-        ESP_LOGD(TAG, "out: %s", out.c_str());
-#endif
+        if (httpd_query_key_value(_query, "out", _valuechar, 30) == ESP_OK)
+        {
+            out = std::string(_valuechar);
+        }
+
+        if ((in.length() <= 0) || (out.length() <= 0))
+        {
+            return send_response_err(req, "Incorrect or missing parameters were sent!");
+        }
 
         in = "/sdcard" + in;
         out = "/sdcard" + out;
 
         CopyFile(in, out);
-        zw = "Copy Done";
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-        httpd_resp_send(req, zw.c_str(), zw.length());
+        return send_response(req, "Copy Done");
     }
 
     if (_task.compare("cutref") == 0)
     {
-        std::string in, out, zw;
-        int x = 0, y = 0, dx = 20, dy = 20;
+        if ((sys_status->c_str() == std::string("Take Image")) || (sys_status->c_str() == std::string("Aligning")))
+        {
+            return send_response(req, "DeviceIsBusy");
+        }
+
+        std::string in, out;
+        int x = 0, y = 0, dx = 0, dy = 0;
         bool enhance = false;
 
-        httpd_query_key_value(_query, "in", _valuechar, 30);
-        in = std::string(_valuechar);
-
-        httpd_query_key_value(_query, "out", _valuechar, 30);
-        out = std::string(_valuechar);
-
-        httpd_query_key_value(_query, "x", _valuechar, 30);
-        std::string _x = std::string(_valuechar);
-        if (isStringNumeric(_x))
+        if (httpd_query_key_value(_query, "in", _valuechar, 30) == ESP_OK)
         {
-            x = std::stoi(_x);
+            in = std::string(_valuechar);
         }
 
-        httpd_query_key_value(_query, "y", _valuechar, 30);
-        std::string _y = std::string(_valuechar);
-        if (isStringNumeric(_y))
+        if (httpd_query_key_value(_query, "out", _valuechar, 30) == ESP_OK)
         {
-            y = std::stoi(_y);
+            out = std::string(_valuechar);
         }
 
-        httpd_query_key_value(_query, "dx", _valuechar, 30);
-        std::string _dx = std::string(_valuechar);
-        if (isStringNumeric(_dx))
+        if (httpd_query_key_value(_query, "x", _valuechar, 30) == ESP_OK)
         {
-            dx = std::stoi(_dx);
+            std::string _x = std::string(_valuechar);
+            if (isStringNumeric(_x))
+            {
+                x = atoi(_valuechar);
+            }
         }
 
-        httpd_query_key_value(_query, "dy", _valuechar, 30);
-        std::string _dy = std::string(_valuechar);
-        if (isStringNumeric(_dy))
+        if (httpd_query_key_value(_query, "y", _valuechar, 30) == ESP_OK)
         {
-            dy = std::stoi(_dy);
+            std::string _y = std::string(_valuechar);
+            if (isStringNumeric(_y))
+            {
+                y = atoi(_valuechar);
+            }
         }
 
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "in: %s", in.c_str());
-        ESP_LOGD(TAG, "out: %s", out.c_str());
-        ESP_LOGD(TAG, "x: %s", _x.c_str());
-        ESP_LOGD(TAG, "y: %s", _y.c_str());
-        ESP_LOGD(TAG, "dx: %s", _dx.c_str());
-        ESP_LOGD(TAG, "dy: %s", _dy.c_str());
-#endif
+        if (httpd_query_key_value(_query, "dx", _valuechar, 30) == ESP_OK)
+        {
+            std::string _dx = std::string(_valuechar);
+            if (isStringNumeric(_dx))
+            {
+                dx = atoi(_valuechar);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "dy", _valuechar, 30) == ESP_OK)
+        {
+            std::string _dy = std::string(_valuechar);
+            if (isStringNumeric(_dy))
+            {
+                dy = atoi(_valuechar);
+            }
+        }
 
         if (httpd_query_key_value(_query, "enhance", _valuechar, 10) == ESP_OK)
         {
             string _enhance = std::string(_valuechar);
-
             if (_enhance.compare("true") == 0)
             {
                 enhance = true;
             }
+        }
+
+        if ((in.length() <= 0) || (out.length() <= 0) || (x < 0) || (y < 0) || (dx <= 0) || (dy <= 0))
+        {
+            return send_response_err(req, "Incorrect or missing parameters were sent!");
         }
 
         in = "/sdcard" + in;
@@ -927,12 +729,12 @@ esp_err_t handler_editflow(httpd_req_t *req)
 
         std::string out2 = out.substr(0, out.length() - 4) + "_org.jpg";
 
-        if ((flowctrl.SetupModeActive || (*flowctrl.getActStatus() == std::string("Flow finished"))) && psram_init_shared_memory_for_take_image_step())
+        if (psram_init_shared_memory_for_take_image_step())
         {
 #ifdef HEAP_FRAGMENTATION_CHECK_ON
             heap_fragmentation_check("handler_editflow(cutref) - start");
 #endif
-            LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Taking image for Alignment Mark Update...");
+            LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Image for Alignment Mark Update...");
 
             CAlignAndCutImage *caic = new CAlignAndCutImage("cutref", in);
             caic->ImageCutAndSave(out2, x, y, dx, dy);
@@ -942,14 +744,15 @@ esp_err_t handler_editflow(httpd_req_t *req)
 
             if (enhance)
             {
-                cim->Contrast(90);
+                // cim->Contrast(90);
+                cim->PrepareBrightImageEnhanced(0.8f, -10.0f, true);
             }
 
             cim->ImageSaveToFile(out);
             delete cim;
 
             psram_deinit_shared_memory_for_take_image_step();
-            zw = "CutImage Done";
+            return send_response(req, "CutImage Done");
 
 #ifdef HEAP_FRAGMENTATION_CHECK_ON
             heap_fragmentation_check("handler_editflow(cutref) - end");
@@ -957,503 +760,474 @@ esp_err_t handler_editflow(httpd_req_t *req)
         }
         else
         {
-            LogFile.WriteToFile(ESP_LOG_WARN, TAG, std::string("Taking image for Alignment Mark not possible while device") + " is busy with a round (Current State: '" + *flowctrl.getActStatus() + "')!");
-            zw = "Device Busy";
+            LogFile.WriteToFile(ESP_LOG_WARN, TAG, std::string("Image for Alignment Mark not possible while device") + " is busy with a round (Current State: '" + *flowctrl.getActStatus() + "')!");
+            return send_response(req, "DeviceIsBusy");
         }
-
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-        httpd_resp_send(req, zw.c_str(), zw.length());
     }
 
-    // wird beim Erstellen eines neuen Referenzbildes aufgerufen
-    std::string *sys_status = flowctrl.getActStatus();
-
-    if ((sys_status->c_str() != std::string("Take Image")) && (sys_status->c_str() != std::string("Aligning")))
+    if ((_task.compare("test_take") == 0) || (_task.compare("cam_settings") == 0))
     {
-        if ((_task.compare("test_take") == 0) || (_task.compare("cam_settings") == 0))
+        if (sys_status->c_str() == std::string("Take Image"))
         {
-            std::string _host = "";
+            return send_response(req, "DeviceIsBusy");
+        }
 
-            // laden der aktuellen Kameraeinstellungen(CCstatus) in den Zwischenspeicher(CFstatus)
-            setCCstatusToCFstatus(); // CCstatus >>> CFstatus
+        std::string _host = "";
 
-            if (httpd_query_key_value(_query, "host", _valuechar, 30) == ESP_OK)
+        // laden der aktuellen Kameraeinstellungen(CCstatus) in den Zwischenspeicher(CFstatus)
+        Camera.set_camera_config_from_to(&CCstatus, &CFstatus); // CCstatus >>> CFstatus
+
+        if (httpd_query_key_value(_query, "host", _valuechar, 30) == ESP_OK)
+        {
+            _host = std::string(_valuechar);
+        }
+
+        if (httpd_query_key_value(_query, "waitb", _valuechar, 30) == ESP_OK)
+        {
+            std::string _waitb = std::string(_valuechar);
+            if (isStringNumeric(_waitb))
             {
-                _host = std::string(_valuechar);
+                CFstatus.WaitBeforePicture = atoi(_valuechar);
             }
+        }
 
-            if (httpd_query_key_value(_query, "waitb", _valuechar, 30) == ESP_OK)
+        if (httpd_query_key_value(_query, "xclk", _valuechar, 30) == ESP_OK)
+        {
+            std::string _xclk = std::string(_valuechar);
+            if (isStringNumeric(_xclk))
             {
-                std::string _waitb = std::string(_valuechar);
-                if (isStringNumeric(_waitb))
+                CFstatus.CamXclkFreqMhz = atoi(_valuechar);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "aecgc", _valuechar, 30) == ESP_OK)
+        {
+            std::string _aecgc = std::string(_valuechar);
+            if (isStringNumeric(_aecgc))
+            {
+                switch (atoi(_valuechar))
                 {
-                    CFstatus.WaitBeforePicture = std::stoi(_valuechar);
+                case 1:
+                    CFstatus.ImageGainceiling = GAINCEILING_4X;
+                    break;
+                case 2:
+                    CFstatus.ImageGainceiling = GAINCEILING_8X;
+                    break;
+                case 3:
+                    CFstatus.ImageGainceiling = GAINCEILING_16X;
+                    break;
+                case 4:
+                    CFstatus.ImageGainceiling = GAINCEILING_32X;
+                    break;
+                case 5:
+                    CFstatus.ImageGainceiling = GAINCEILING_64X;
+                    break;
+                case 6:
+                    CFstatus.ImageGainceiling = GAINCEILING_128X;
+                    break;
+                default:
+                    CFstatus.ImageGainceiling = GAINCEILING_2X;
                 }
-            }
-
-            if (httpd_query_key_value(_query, "aecgc", _valuechar, 30) == ESP_OK)
-            {
-                std::string _aecgc = std::string(_valuechar);
-                if (isStringNumeric(_aecgc))
-                {
-                    int _aecgc_ = std::stoi(_valuechar);
-                    switch (_aecgc_)
-                    {
-                    case 1:
-                        CFstatus.ImageGainceiling = GAINCEILING_4X;
-                        break;
-                    case 2:
-                        CFstatus.ImageGainceiling = GAINCEILING_8X;
-                        break;
-                    case 3:
-                        CFstatus.ImageGainceiling = GAINCEILING_16X;
-                        break;
-                    case 4:
-                        CFstatus.ImageGainceiling = GAINCEILING_32X;
-                        break;
-                    case 5:
-                        CFstatus.ImageGainceiling = GAINCEILING_64X;
-                        break;
-                    case 6:
-                        CFstatus.ImageGainceiling = GAINCEILING_128X;
-                        break;
-                    default:
-                        CFstatus.ImageGainceiling = GAINCEILING_2X;
-                    }
-                }
-                else
-                {
-                    if (_aecgc == "X4")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_4X;
-                    }
-                    else if (_aecgc == "X8")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_8X;
-                    }
-                    else if (_aecgc == "X16")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_16X;
-                    }
-                    else if (_aecgc == "X32")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_32X;
-                    }
-                    else if (_aecgc == "X64")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_64X;
-                    }
-                    else if (_aecgc == "X128")
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_128X;
-                    }
-                    else
-                    {
-                        CFstatus.ImageGainceiling = GAINCEILING_2X;
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "qual", _valuechar, 30) == ESP_OK)
-            {
-                std::string _qual = std::string(_valuechar);
-                if (isStringNumeric(_qual))
-                {
-                    int _qual_ = std::stoi(_valuechar);
-                    CFstatus.ImageQuality = clipInt(_qual_, 63, 6);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "bri", _valuechar, 30) == ESP_OK)
-            {
-                std::string _bri = std::string(_valuechar);
-                if (isStringNumeric(_bri))
-                {
-                    int _bri_ = std::stoi(_valuechar);
-                    CFstatus.ImageBrightness = clipInt(_bri_, 2, -2);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "con", _valuechar, 30) == ESP_OK)
-            {
-                std::string _con = std::string(_valuechar);
-                if (isStringNumeric(_con))
-                {
-                    int _con_ = std::stoi(_valuechar);
-                    CFstatus.ImageContrast = clipInt(_con_, 2, -2);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "sat", _valuechar, 30) == ESP_OK)
-            {
-                std::string _sat = std::string(_valuechar);
-                if (isStringNumeric(_sat))
-                {
-                    int _sat_ = std::stoi(_valuechar);
-                    CFstatus.ImageSaturation = clipInt(_sat_, 2, -2);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "shp", _valuechar, 30) == ESP_OK)
-            {
-                std::string _shp = std::string(_valuechar);
-                if (isStringNumeric(_shp))
-                {
-                    int _shp_ = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageSharpness = clipInt(_shp_, 2, -2);
-                    }
-                    else
-                    {
-                        CFstatus.ImageSharpness = clipInt(_shp_, 3, -3);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "ashp", _valuechar, 30) == ESP_OK)
-            {
-                std::string _ashp = std::string(_valuechar);
-                CFstatus.ImageAutoSharpness = alphanumericToBoolean(_ashp);
-            }
-
-            if (httpd_query_key_value(_query, "spe", _valuechar, 30) == ESP_OK)
-            {
-                std::string _spe = std::string(_valuechar);
-                if (isStringNumeric(_spe))
-                {
-                    int _spe_ = std::stoi(_valuechar);
-                    CFstatus.ImageSpecialEffect = clipInt(_spe_, 6, 0);
-                }
-                else
-                {
-                    if (_spe == "negative")
-                    {
-                        CFstatus.ImageSpecialEffect = 1;
-                    }
-                    else if (_spe == "grayscale")
-                    {
-                        CFstatus.ImageSpecialEffect = 2;
-                    }
-                    else if (_spe == "red")
-                    {
-                        CFstatus.ImageSpecialEffect = 3;
-                    }
-                    else if (_spe == "green")
-                    {
-                        CFstatus.ImageSpecialEffect = 4;
-                    }
-                    else if (_spe == "blue")
-                    {
-                        CFstatus.ImageSpecialEffect = 5;
-                    }
-                    else if (_spe == "retro")
-                    {
-                        CFstatus.ImageSpecialEffect = 6;
-                    }
-                    else
-                    {
-                        CFstatus.ImageSpecialEffect = 0;
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "wbm", _valuechar, 30) == ESP_OK)
-            {
-                std::string _wbm = std::string(_valuechar);
-                if (isStringNumeric(_wbm))
-                {
-                    int _wbm_ = std::stoi(_valuechar);
-                    CFstatus.ImageWbMode = clipInt(_wbm_, 4, 0);
-                }
-                else
-                {
-                    if (_wbm == "sunny")
-                    {
-                        CFstatus.ImageWbMode = 1;
-                    }
-                    else if (_wbm == "cloudy")
-                    {
-                        CFstatus.ImageWbMode = 2;
-                    }
-                    else if (_wbm == "office")
-                    {
-                        CFstatus.ImageWbMode = 3;
-                    }
-                    else if (_wbm == "home")
-                    {
-                        CFstatus.ImageWbMode = 4;
-                    }
-                    else
-                    {
-                        CFstatus.ImageWbMode = 0;
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "awb", _valuechar, 30) == ESP_OK)
-            {
-                std::string _awb = std::string(_valuechar);
-                CFstatus.ImageAwb = alphanumericToBoolean(_awb);
-            }
-
-            if (httpd_query_key_value(_query, "awbg", _valuechar, 30) == ESP_OK)
-            {
-                std::string _awbg = std::string(_valuechar);
-                CFstatus.ImageAwbGain = alphanumericToBoolean(_awbg);
-            }
-
-            if (httpd_query_key_value(_query, "aec", _valuechar, 30) == ESP_OK)
-            {
-                std::string _aec = std::string(_valuechar);
-                CFstatus.ImageAec = alphanumericToBoolean(_aec);
-            }
-
-            if (httpd_query_key_value(_query, "aec2", _valuechar, 30) == ESP_OK)
-            {
-                std::string _aec2 = std::string(_valuechar);
-                CFstatus.ImageAec2 = alphanumericToBoolean(_aec2);
-            }
-
-            if (httpd_query_key_value(_query, "ael", _valuechar, 30) == ESP_OK)
-            {
-                std::string _ael = std::string(_valuechar);
-                if (isStringNumeric(_ael))
-                {
-                    int _ael_ = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageAeLevel = clipInt(_ael_, 2, -2);
-                    }
-                    else
-                    {
-                        CFstatus.ImageAeLevel = clipInt(_ael_, 5, -5);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "aecv", _valuechar, 30) == ESP_OK)
-            {
-                std::string _aecv = std::string(_valuechar);
-                if (isStringNumeric(_aecv))
-                {
-                    int _aecv_ = std::stoi(_valuechar);
-                    CFstatus.ImageAecValue = clipInt(_aecv_, 1200, 0);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "agc", _valuechar, 30) == ESP_OK)
-            {
-                std::string _agc = std::string(_valuechar);
-                CFstatus.ImageAgc = alphanumericToBoolean(_agc);
-            }
-
-            if (httpd_query_key_value(_query, "agcg", _valuechar, 30) == ESP_OK)
-            {
-                std::string _agcg = std::string(_valuechar);
-                if (isStringNumeric(_agcg))
-                {
-                    int _agcg_ = std::stoi(_valuechar);
-                    CFstatus.ImageAgcGain = clipInt(_agcg_, 30, 0);
-                }
-            }
-
-            if (httpd_query_key_value(_query, "bpc", _valuechar, 30) == ESP_OK)
-            {
-                std::string _bpc = std::string(_valuechar);
-                CFstatus.ImageBpc = alphanumericToBoolean(_bpc);
-            }
-
-            if (httpd_query_key_value(_query, "wpc", _valuechar, 30) == ESP_OK)
-            {
-                std::string _wpc = std::string(_valuechar);
-                CFstatus.ImageWpc = alphanumericToBoolean(_wpc);
-            }
-
-            if (httpd_query_key_value(_query, "rgma", _valuechar, 30) == ESP_OK)
-            {
-                std::string _rgma = std::string(_valuechar);
-                CFstatus.ImageRawGma = alphanumericToBoolean(_rgma);
-            }
-
-            if (httpd_query_key_value(_query, "lenc", _valuechar, 30) == ESP_OK)
-            {
-                std::string _lenc = std::string(_valuechar);
-                CFstatus.ImageLenc = alphanumericToBoolean(_lenc);
-            }
-
-            if (httpd_query_key_value(_query, "mirror", _valuechar, 30) == ESP_OK)
-            {
-                std::string _mirror = std::string(_valuechar);
-                CFstatus.ImageHmirror = alphanumericToBoolean(_mirror);
-            }
-
-            if (httpd_query_key_value(_query, "flip", _valuechar, 30) == ESP_OK)
-            {
-                std::string _flip = std::string(_valuechar);
-                CFstatus.ImageVflip = alphanumericToBoolean(_flip);
-            }
-
-            if (httpd_query_key_value(_query, "dcw", _valuechar, 30) == ESP_OK)
-            {
-                std::string _dcw = std::string(_valuechar);
-                CFstatus.ImageDcw = alphanumericToBoolean(_dcw);
-            }
-
-            if (httpd_query_key_value(_query, "den", _valuechar, 30) == ESP_OK)
-            {
-                std::string _idlv = std::string(_valuechar);
-                if (isStringNumeric(_idlv))
-                {
-                    int _ImageDenoiseLevel = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageDenoiseLevel = 0;
-                    }
-                    else
-                    {
-                        CFstatus.ImageDenoiseLevel = clipInt(_ImageDenoiseLevel, 8, 0);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "zoom", _valuechar, 30) == ESP_OK)
-            {
-                std::string _zoom = std::string(_valuechar);
-                CFstatus.ImageZoomEnabled = alphanumericToBoolean(_zoom);
-            }
-
-            if (httpd_query_key_value(_query, "zoomx", _valuechar, 30) == ESP_OK)
-            {
-                std::string _zoomx = std::string(_valuechar);
-                if (isStringNumeric(_zoomx))
-                {
-                    int _ImageZoomOffsetX = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageZoomOffsetX = clipInt(_ImageZoomOffsetX, 480, -480);
-                    }
-                    else if (CCstatus.CamSensor_id == OV3660_PID)
-                    {
-                        CFstatus.ImageZoomOffsetX = clipInt(_ImageZoomOffsetX, 704, -704);
-                    }
-                    else if (CCstatus.CamSensor_id == OV5640_PID)
-                    {
-                        CFstatus.ImageZoomOffsetX = clipInt(_ImageZoomOffsetX, 960, -960);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "zoomy", _valuechar, 30) == ESP_OK)
-            {
-                std::string _zoomy = std::string(_valuechar);
-                if (isStringNumeric(_zoomy))
-                {
-                    int _ImageZoomOffsetY = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageZoomOffsetY = clipInt(_ImageZoomOffsetY, 360, -360);
-                    }
-                    else if (CCstatus.CamSensor_id == OV3660_PID)
-                    {
-                        CFstatus.ImageZoomOffsetY = clipInt(_ImageZoomOffsetY, 528, -528);
-                    }
-                    else if (CCstatus.CamSensor_id == OV5640_PID)
-                    {
-                        CFstatus.ImageZoomOffsetY = clipInt(_ImageZoomOffsetY, 720, -720);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "zooms", _valuechar, 30) == ESP_OK)
-            {
-                std::string _zooms = std::string(_valuechar);
-                if (isStringNumeric(_zooms))
-                {
-                    int _ImageZoomSize = std::stoi(_valuechar);
-                    if (CCstatus.CamSensor_id == OV2640_PID)
-                    {
-                        CFstatus.ImageZoomSize = clipInt(_ImageZoomSize, 29, 0);
-                    }
-                    else if (CCstatus.CamSensor_id == OV3660_PID)
-                    {
-                        CFstatus.ImageZoomSize = clipInt(_ImageZoomSize, 43, 0);
-                    }
-                    else if (CCstatus.CamSensor_id == OV5640_PID)
-                    {
-                        CFstatus.ImageZoomSize = clipInt(_ImageZoomSize, 59, 0);
-                    }
-                }
-            }
-
-            if (httpd_query_key_value(_query, "ledi", _valuechar, 30) == ESP_OK)
-            {
-                std::string _ledi = std::string(_valuechar);
-                if (isStringNumeric(_ledi))
-                {
-                    int _ImageLedIntensity = std::stoi(_valuechar);
-                    CFstatus.ImageLedIntensity = Camera.SetLEDIntensity(_ImageLedIntensity);
-                }
-            }
-
-            if (_task.compare("cam_settings") == 0)
-            {
-                // wird aufgerufen, wenn das Referenzbild + Kameraeinstellungen gespeichert wurden
-                setCFstatusToCCstatus(); // CFstatus >>> CCstatus
-
-                // Kameraeinstellungen wurden verädert
-                CFstatus.changedCameraSettings = true;
-
-                ESP_LOGD(TAG, "Cam Settings set");
-                std::string _zw = "CamSettingsSet";
-                httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-                httpd_resp_send(req, _zw.c_str(), _zw.length());
             }
             else
             {
-                // wird aufgerufen, wenn ein neues Referenzbild erstellt oder aktualisiert wurde
-                // CFstatus >>> Kamera
-                setCFstatusToCam();
-
-                Camera.SetQualityZoomSize(CFstatus.ImageQuality, CFstatus.ImageFrameSize, CFstatus.ImageZoomEnabled, CFstatus.ImageZoomOffsetX, CFstatus.ImageZoomOffsetY, CFstatus.ImageZoomSize, CFstatus.ImageVflip);
-                // Camera.SetZoomSize(CFstatus.ImageZoomEnabled, CFstatus.ImageZoomOffsetX, CFstatus.ImageZoomOffsetY, CFstatus.ImageZoomSize, CFstatus.ImageVflip);
-
-                // Kameraeinstellungen wurden verädert
-                CFstatus.changedCameraSettings = true;
-
-                ESP_LOGD(TAG, "test_take - vor TakeImage");
-                std::string image_temp = flowctrl.doSingleStep("[TakeImage]", _host);
-                httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-                httpd_resp_send(req, image_temp.c_str(), image_temp.length());
+                if (_aecgc == "X4")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_4X;
+                }
+                else if (_aecgc == "X8")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_8X;
+                }
+                else if (_aecgc == "X16")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_16X;
+                }
+                else if (_aecgc == "X32")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_32X;
+                }
+                else if (_aecgc == "X64")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_64X;
+                }
+                else if (_aecgc == "X128")
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_128X;
+                }
+                else
+                {
+                    CFstatus.ImageGainceiling = GAINCEILING_2X;
+                }
             }
         }
 
-        if (_task.compare("test_align") == 0)
+        if (httpd_query_key_value(_query, "qual", _valuechar, 30) == ESP_OK)
         {
-            std::string _host = "";
-
-            if (httpd_query_key_value(_query, "host", _valuechar, 30) == ESP_OK)
+            std::string _qual = std::string(_valuechar);
+            if (isStringNumeric(_qual))
             {
-                _host = std::string(_valuechar);
+                CFstatus.ImageQuality = clipInt(atoi(_valuechar), 63, 6);
             }
+        }
 
-            std::string zw = flowctrl.doSingleStep("[Alignment]", _host);
-            httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-            httpd_resp_send(req, zw.c_str(), zw.length());
+        if (httpd_query_key_value(_query, "bri", _valuechar, 30) == ESP_OK)
+        {
+            std::string _bri = std::string(_valuechar);
+            if (isStringNumeric(_bri))
+            {
+                CFstatus.ImageBrightness = clipInt(atoi(_valuechar), 2, -2);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "con", _valuechar, 30) == ESP_OK)
+        {
+            std::string _con = std::string(_valuechar);
+            if (isStringNumeric(_con))
+            {
+                CFstatus.ImageContrast = clipInt(atoi(_valuechar), 2, -2);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "sat", _valuechar, 30) == ESP_OK)
+        {
+            std::string _sat = std::string(_valuechar);
+            if (isStringNumeric(_sat))
+            {
+                CFstatus.ImageSaturation = clipInt(atoi(_valuechar), 2, -2);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "shp", _valuechar, 30) == ESP_OK)
+        {
+            std::string _shp = std::string(_valuechar);
+            if (isStringNumeric(_shp))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageSharpness = clipInt(atoi(_valuechar), 2, -2);
+                }
+                else
+                {
+                    CFstatus.ImageSharpness = clipInt(atoi(_valuechar), 3, -3);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "ashp", _valuechar, 30) == ESP_OK)
+        {
+            std::string _ashp = std::string(_valuechar);
+            CFstatus.ImageAutoSharpness = alphanumericToBoolean(_ashp);
+        }
+
+        if (httpd_query_key_value(_query, "spe", _valuechar, 30) == ESP_OK)
+        {
+            std::string _spe = std::string(_valuechar);
+            if (isStringNumeric(_spe))
+            {
+                CFstatus.ImageSpecialEffect = clipInt(atoi(_valuechar), 6, 0);
+            }
+            else
+            {
+                if (_spe == "negative")
+                {
+                    CFstatus.ImageSpecialEffect = 1;
+                }
+                else if (_spe == "grayscale")
+                {
+                    CFstatus.ImageSpecialEffect = 2;
+                }
+                else if (_spe == "red")
+                {
+                    CFstatus.ImageSpecialEffect = 3;
+                }
+                else if (_spe == "green")
+                {
+                    CFstatus.ImageSpecialEffect = 4;
+                }
+                else if (_spe == "blue")
+                {
+                    CFstatus.ImageSpecialEffect = 5;
+                }
+                else if (_spe == "retro")
+                {
+                    CFstatus.ImageSpecialEffect = 6;
+                }
+                else
+                {
+                    CFstatus.ImageSpecialEffect = 0;
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "wbm", _valuechar, 30) == ESP_OK)
+        {
+            std::string _wbm = std::string(_valuechar);
+            if (isStringNumeric(_wbm))
+            {
+                CFstatus.ImageWbMode = clipInt(atoi(_valuechar), 4, 0);
+            }
+            else
+            {
+                if (_wbm == "sunny")
+                {
+                    CFstatus.ImageWbMode = 1;
+                }
+                else if (_wbm == "cloudy")
+                {
+                    CFstatus.ImageWbMode = 2;
+                }
+                else if (_wbm == "office")
+                {
+                    CFstatus.ImageWbMode = 3;
+                }
+                else if (_wbm == "home")
+                {
+                    CFstatus.ImageWbMode = 4;
+                }
+                else
+                {
+                    CFstatus.ImageWbMode = 0;
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "awb", _valuechar, 30) == ESP_OK)
+        {
+            std::string _awb = std::string(_valuechar);
+            CFstatus.ImageAwb = alphanumericToBoolean(_awb);
+        }
+
+        if (httpd_query_key_value(_query, "awbg", _valuechar, 30) == ESP_OK)
+        {
+            std::string _awbg = std::string(_valuechar);
+            CFstatus.ImageAwbGain = alphanumericToBoolean(_awbg);
+        }
+
+        if (httpd_query_key_value(_query, "aec", _valuechar, 30) == ESP_OK)
+        {
+            std::string _aec = std::string(_valuechar);
+            CFstatus.ImageAec = alphanumericToBoolean(_aec);
+        }
+
+        if (httpd_query_key_value(_query, "aec2", _valuechar, 30) == ESP_OK)
+        {
+            std::string _aec2 = std::string(_valuechar);
+            CFstatus.ImageAec2 = alphanumericToBoolean(_aec2);
+        }
+
+        if (httpd_query_key_value(_query, "ael", _valuechar, 30) == ESP_OK)
+        {
+            std::string _ael = std::string(_valuechar);
+            if (isStringNumeric(_ael))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageAeLevel = clipInt(atoi(_valuechar), 2, -2);
+                }
+                else
+                {
+                    CFstatus.ImageAeLevel = clipInt(atoi(_valuechar), 5, -5);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "aecv", _valuechar, 30) == ESP_OK)
+        {
+            std::string _aecv = std::string(_valuechar);
+            if (isStringNumeric(_aecv))
+            {
+                CFstatus.ImageAecValue = clipInt(atoi(_valuechar), 1200, 0);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "agc", _valuechar, 30) == ESP_OK)
+        {
+            std::string _agc = std::string(_valuechar);
+            CFstatus.ImageAgc = alphanumericToBoolean(_agc);
+        }
+
+        if (httpd_query_key_value(_query, "agcg", _valuechar, 30) == ESP_OK)
+        {
+            std::string _agcg = std::string(_valuechar);
+            if (isStringNumeric(_agcg))
+            {
+                CFstatus.ImageAgcGain = clipInt(atoi(_valuechar), 30, 0);
+            }
+        }
+
+        if (httpd_query_key_value(_query, "bpc", _valuechar, 30) == ESP_OK)
+        {
+            std::string _bpc = std::string(_valuechar);
+            CFstatus.ImageBpc = alphanumericToBoolean(_bpc);
+        }
+
+        if (httpd_query_key_value(_query, "wpc", _valuechar, 30) == ESP_OK)
+        {
+            std::string _wpc = std::string(_valuechar);
+            CFstatus.ImageWpc = alphanumericToBoolean(_wpc);
+        }
+
+        if (httpd_query_key_value(_query, "rgma", _valuechar, 30) == ESP_OK)
+        {
+            std::string _rgma = std::string(_valuechar);
+            CFstatus.ImageRawGma = alphanumericToBoolean(_rgma);
+        }
+
+        if (httpd_query_key_value(_query, "lenc", _valuechar, 30) == ESP_OK)
+        {
+            std::string _lenc = std::string(_valuechar);
+            CFstatus.ImageLenc = alphanumericToBoolean(_lenc);
+        }
+
+        if (httpd_query_key_value(_query, "mirror", _valuechar, 30) == ESP_OK)
+        {
+            std::string _mirror = std::string(_valuechar);
+            CFstatus.ImageHmirror = alphanumericToBoolean(_mirror);
+        }
+
+        if (httpd_query_key_value(_query, "flip", _valuechar, 30) == ESP_OK)
+        {
+            std::string _flip = std::string(_valuechar);
+            CFstatus.ImageVflip = alphanumericToBoolean(_flip);
+        }
+
+        if (httpd_query_key_value(_query, "dcw", _valuechar, 30) == ESP_OK)
+        {
+            std::string _dcw = std::string(_valuechar);
+            CFstatus.ImageDcw = alphanumericToBoolean(_dcw);
+        }
+
+        if (httpd_query_key_value(_query, "den", _valuechar, 30) == ESP_OK)
+        {
+            std::string _idlv = std::string(_valuechar);
+            if (isStringNumeric(_idlv))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageDenoise = 0;
+                }
+                else
+                {
+                    CFstatus.ImageDenoise = clipInt(atoi(_valuechar), 8, 0);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "zoom", _valuechar, 30) == ESP_OK)
+        {
+            std::string _zoom = std::string(_valuechar);
+            CFstatus.ImageZoomEnabled = alphanumericToBoolean(_zoom);
+        }
+
+        if (httpd_query_key_value(_query, "zoomx", _valuechar, 30) == ESP_OK)
+        {
+            std::string _zoomx = std::string(_valuechar);
+            if (isStringNumeric(_zoomx))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageZoomOffsetX = clipInt(atoi(_valuechar), 480, -480);
+                }
+                else if (Camera.CamSensorId == OV3660_PID)
+                {
+                    CFstatus.ImageZoomOffsetX = clipInt(atoi(_valuechar), 704, -704);
+                }
+                else if (Camera.CamSensorId == OV5640_PID)
+                {
+                    CFstatus.ImageZoomOffsetX = clipInt(atoi(_valuechar), 960, -960);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "zoomy", _valuechar, 30) == ESP_OK)
+        {
+            std::string _zoomy = std::string(_valuechar);
+            if (isStringNumeric(_zoomy))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageZoomOffsetY = clipInt(atoi(_valuechar), 360, -360);
+                }
+                else if (Camera.CamSensorId == OV3660_PID)
+                {
+                    CFstatus.ImageZoomOffsetY = clipInt(atoi(_valuechar), 528, -528);
+                }
+                else if (Camera.CamSensorId == OV5640_PID)
+                {
+                    CFstatus.ImageZoomOffsetY = clipInt(atoi(_valuechar), 720, -720);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "zooms", _valuechar, 30) == ESP_OK)
+        {
+            std::string _zooms = std::string(_valuechar);
+            if (isStringNumeric(_zooms))
+            {
+                if (Camera.CamSensorId == OV2640_PID)
+                {
+                    CFstatus.ImageZoomSize = clipInt(atoi(_valuechar), 29, 0);
+                }
+                else if (Camera.CamSensorId == OV3660_PID)
+                {
+                    CFstatus.ImageZoomSize = clipInt(atoi(_valuechar), 43, 0);
+                }
+                else if (Camera.CamSensorId == OV5640_PID)
+                {
+                    CFstatus.ImageZoomSize = clipInt(atoi(_valuechar), 59, 0);
+                }
+            }
+        }
+
+        if (httpd_query_key_value(_query, "ledi", _valuechar, 30) == ESP_OK)
+        {
+            std::string _ledi = std::string(_valuechar);
+            if (isStringNumeric(_ledi))
+            {
+                CFstatus.ImageLedIntensity = Camera.SetLEDIntensity(atoi(_valuechar));
+            }
+        }
+
+        if (_task.compare("cam_settings") == 0)
+        {
+            // wird aufgerufen, wenn das Referenzbild + Kameraeinstellungen gespeichert wurden
+            Camera.set_camera_config_from_to(&CFstatus, &CCstatus); // CFstatus >>> CCstatus
+
+            // Kameraeinstellungen wurden verädert
+            Camera.changedCameraSettings = true;
+            Camera.CamTempImage = false;
+
+            return send_response(req, "CamSettingsSet");
+        }
+        else
+        {
+            // Kameraeinstellungen wurden verädert
+            Camera.changedCameraSettings = true;
+            Camera.CamTempImage = true;
+
+            return send_response(req, flowctrl.doSingleStep("[TakeImage]", _host).c_str());
         }
     }
-    else
+
+    if (_task.compare("test_align") == 0)
     {
-        std::string _zw = "DeviceIsBusy";
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-        httpd_resp_send(req, _zw.c_str(), _zw.length());
+        if ((sys_status->c_str() == std::string("Take Image")) || (sys_status->c_str() == std::string("Aligning")))
+        {
+            return send_response(req, "DeviceIsBusy");
+        }
+
+        std::string _host = "";
+
+        if (httpd_query_key_value(_query, "host", _valuechar, 30) == ESP_OK)
+        {
+            _host = std::string(_valuechar);
+        }
+
+        return send_response(req, flowctrl.doSingleStep("[Alignment]", _host).c_str());
     }
 
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_editflow - Done");
-#endif
-
-    return ESP_OK;
+    return send_response_err(req, "An incorrect task was made!");
 }
 
 esp_err_t handler_statusflow(httpd_req_t *req)
@@ -1462,31 +1236,21 @@ esp_err_t handler_statusflow(httpd_req_t *req)
     LogFile.WriteHeapInfo("handler_statusflow - Start");
 #endif
 
-    const char *resp_str;
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-
     if (bTaskAutoFlowCreated)
     {
 #ifdef DEBUG_DETAIL_ON
         ESP_LOGD(TAG, "handler_statusflow: %s", req->uri);
 #endif
-
-        string *zw = flowctrl.getActStatusWithTime();
-        resp_str = zw->c_str();
-
-        httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+        return send_response(req, flowctrl.getActStatusWithTime()->c_str());
     }
     else
     {
-        resp_str = "Flow task not yet created";
-        httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+        return send_response(req, "Flow task not yet created");
     }
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_statusflow - Done");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_cputemp(httpd_req_t *req)
@@ -1495,14 +1259,11 @@ esp_err_t handler_cputemp(httpd_req_t *req)
     LogFile.WriteHeapInfo("handler_cputemp - Start");
 #endif
 
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    httpd_resp_send(req, std::to_string((int)read_tempsensor()).c_str(), HTTPD_RESP_USE_STRLEN);
+    return send_response(req, std::to_string((int)read_tempsensor()).c_str());
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_cputemp - End");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_rssi(httpd_req_t *req)
@@ -1513,20 +1274,16 @@ esp_err_t handler_rssi(httpd_req_t *req)
 
     if (getWIFIisConnected())
     {
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-        httpd_resp_send(req, std::to_string(get_WIFI_RSSI()).c_str(), HTTPD_RESP_USE_STRLEN);
+        return send_response(req, std::to_string(get_WIFI_RSSI()).c_str());
     }
     else
     {
-        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "WIFI not (yet) connected: REST API /rssi not available!");
-        return ESP_ERR_NOT_FOUND;
+        return send_response_err(req, "WIFI not (yet) connected: REST API /rssi not available!");
     }
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_rssi - End");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_current_date(httpd_req_t *req)
@@ -1535,20 +1292,14 @@ esp_err_t handler_current_date(httpd_req_t *req)
     LogFile.WriteHeapInfo("handler_uptime - Start");
 #endif
 
-    std::string formatedDateAndTime = getCurrentTimeString("%Y-%m-%d %H:%M:%S");
-    // std::string formatedDate = getCurrentTimeString("%Y-%m-%d");
-
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    httpd_resp_send(req, formatedDateAndTime.c_str(), formatedDateAndTime.length());
+    send_response(req, getCurrentTimeString("%Y-%m-%d %H:%M:%S").c_str());
 
     /* Respond with an empty chunk to signal HTTP response completion */
-    httpd_resp_sendstr_chunk(req, NULL);
+    return httpd_resp_sendstr_chunk(req, NULL);
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_uptime - End");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_uptime(httpd_req_t *req)
@@ -1557,16 +1308,11 @@ esp_err_t handler_uptime(httpd_req_t *req)
     LogFile.WriteHeapInfo("handler_uptime - Start");
 #endif
 
-    std::string formatedUptime = getFormatedUptime(false);
-
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    httpd_resp_send(req, formatedUptime.c_str(), formatedUptime.length());
+    return send_response(req, getFormatedUptime(false).c_str());
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_uptime - End");
 #endif
-
-    return ESP_OK;
 }
 
 esp_err_t handler_prevalue(httpd_req_t *req)
@@ -1592,8 +1338,6 @@ esp_err_t handler_prevalue(httpd_req_t *req)
     char _numbersname[50] = "default";
     char _value[20] = "";
 
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-
     if (httpd_req_get_url_query_str(req, _query, 100) == ESP_OK)
     {
 #ifdef DEBUG_DETAIL_ON
@@ -1605,8 +1349,7 @@ esp_err_t handler_prevalue(httpd_req_t *req)
             // If request is incomplete
             sReturnMessage = "E91: Query parameter incomplete or not valid!<br> "
                              "Call /setPreValue to show REST API usage info and/or check documentation";
-            httpd_resp_send(req, sReturnMessage.c_str(), sReturnMessage.length());
-            return ESP_FAIL;
+            return send_response_err(req, sReturnMessage.c_str());
         }
 
         if (httpd_query_key_value(_query, "value", _value, 20) == ESP_OK)
@@ -1619,8 +1362,7 @@ esp_err_t handler_prevalue(httpd_req_t *req)
     else
     {
         // if no parameter is provided, print handler usage
-        httpd_resp_send(req, RESTUsageInfo.c_str(), RESTUsageInfo.length());
-        return ESP_OK;
+        return send_response(req, RESTUsageInfo.c_str());
     }
 
     if (strlen(_value) == 0)
@@ -1631,8 +1373,7 @@ esp_err_t handler_prevalue(httpd_req_t *req)
         if (sReturnMessage.empty())
         {
             sReturnMessage = "E92: Numbers name not found";
-            httpd_resp_send(req, sReturnMessage.c_str(), sReturnMessage.length());
-            return ESP_FAIL;
+            return send_response_err(req, sReturnMessage.c_str());
         }
     }
     else
@@ -1644,8 +1385,7 @@ esp_err_t handler_prevalue(httpd_req_t *req)
         if (!flowctrl.UpdatePrevalue(_value, _numbersname, true))
         {
             sReturnMessage = "E93: Update request rejected. Please check device logs for more details";
-            httpd_resp_send(req, sReturnMessage.c_str(), sReturnMessage.length());
-            return ESP_FAIL;
+            return send_response_err(req, sReturnMessage.c_str());
         }
 
         sReturnMessage = flowctrl.GetPrevalue(std::string(_numbersname));
@@ -1653,18 +1393,15 @@ esp_err_t handler_prevalue(httpd_req_t *req)
         if (sReturnMessage.empty())
         {
             sReturnMessage = "E94: Numbers name not found";
-            httpd_resp_send(req, sReturnMessage.c_str(), sReturnMessage.length());
-            return ESP_FAIL;
+            return send_response_err(req, sReturnMessage.c_str());
         }
     }
-
-    httpd_resp_send(req, sReturnMessage.c_str(), sReturnMessage.length());
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("handler_prevalue - End");
 #endif
 
-    return ESP_OK;
+    return send_response(req, sReturnMessage.c_str());
 }
 
 void task_autodoFlow(void *pvParameter)
@@ -1676,9 +1413,6 @@ void task_autodoFlow(void *pvParameter)
     if (!isPlannedReboot && (esp_reset_reason() == ESP_RST_PANIC))
     {
         flowctrl.setActStatus("Initialization (delayed)");
-        // #ifdef ENABLE_MQTT
-        // MQTTPublish(mqttServer_getMainTopic() + "/" + "status", "Initialization (delayed)", false); // Right now, not possible -> MQTT Service is going to be started later
-        // #endif //ENABLE_MQTT
         vTaskDelay(60 * 5000 / portTICK_PERIOD_MS); // Wait 5 minutes to give time to do an OTA update or fetch the log
     }
 
@@ -1692,9 +1426,6 @@ void task_autodoFlow(void *pvParameter)
     {
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "We are in Setup Mode -> Not starting Auto Flow!");
         autostartIsEnabled = false;
-        // 15.7.0 Setup Wizard cannot take a Reference Picture #2953
-        // std::string zw_time = getCurrentTimeString(LOGFILE_TIME_FORMAT);
-        // flowctrl.doFlowTakeImageOnly(zw_time);
     }
 
     if (autostartIsEnabled)
@@ -1879,18 +1610,18 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
 
     // Legacy API => New: "/value"
     camuri.uri = "/value.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_wasserzaehler);
+    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_value);
     camuri.user_ctx = (void *)"Value";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/value";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_wasserzaehler);
+    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_value);
     camuri.user_ctx = (void *)"Value";
     httpd_register_uri_handler(server, &camuri);
 
     // Legacy API => New: "/value"
     camuri.uri = "/wasserzaehler.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_wasserzaehler);
+    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_value);
     camuri.user_ctx = (void *)"Wasserzaehler";
     httpd_register_uri_handler(server, &camuri);
 

@@ -8,21 +8,24 @@
 #include "psram.h"
 #include "Helper.h"
 
-#include "../../include/defines.h"
+#include "defines.h"
 
-static const char *TAG = "c_align_and_cut_image";
+static const char *TAG = "CAlignAndCutImage";
 
 CAlignAndCutImage::CAlignAndCutImage(std::string _name, CImageBasis *_org, CImageBasis *_temp) : CImageBasis(_name)
 {
     name = _name;
+
     rgb_image = _org->rgb_image;
-    channels = _org->channels;
+    ImageTMP = _temp;
+
     width = _org->width;
     height = _org->height;
+    channels = _org->channels;
     bpp = _org->bpp;
-    externalImage = true;
+
     islocked = false;
-    ImageTMP = _temp;
+    externalImage = true;
 }
 
 bool CAlignAndCutImage::ImageAlign(RefInfo *_temp1, RefInfo *_temp2, bool _antiAlias)
@@ -68,6 +71,78 @@ bool CAlignAndCutImage::ImageAlign(RefInfo *_temp1, RefInfo *_temp2, bool _antiA
 
     ESP_LOGD(TAG, "Alignment: dx %d - dy %d - rot %f", dx, dy, d_winkel);
 
+    return (isSimilar1 && isSimilar2);
+}
+
+bool CAlignAndCutImage::ImageAlignTest(RefInfo *_temp1, RefInfo *_temp2, bool _antiAlias)
+{
+    // Objekt für Template-Suche initialisieren
+    CFindTemplate ft("align", rgb_image, channels, width, height, bpp);
+
+    // --- 2. FindTemplate ---
+    bool isSimilar1 = ft.FindTemplateTest(_temp1);
+    _temp1->width = ft.tpl_width;
+    _temp1->height = ft.tpl_height;
+
+    bool isSimilar2 = ft.FindTemplateTest(_temp2);
+    _temp2->width = ft.tpl_width;
+    _temp2->height = ft.tpl_height;
+
+    // --- 3. Relative Verschiebungen berechnen ---
+    int x1_relative_shift = (_temp1->target_x - _temp1->found_x);
+    int y1_relative_shift = (_temp1->target_y - _temp1->found_y);
+    int x1_absolute_shift = _temp1->target_x + x1_relative_shift;
+    int y1_absolute_shift = _temp1->target_y + y1_relative_shift;
+
+    int x2_relative_shift = (_temp2->target_x - _temp2->found_x);
+    int y2_relative_shift = (_temp2->target_y - _temp2->found_y);
+    int x2_absolute_shift = _temp2->target_x + x2_relative_shift;
+    int y2_absolute_shift = _temp2->target_y + y2_relative_shift;
+
+    // --- 4. Berechne Rotationswinkel ---
+    const float radians_org = fast_atan2((float)(_temp2->found_y - _temp1->found_y), (float)(_temp2->found_x - _temp1->found_x));
+    const float radians_cur = fast_atan2((float)(y2_absolute_shift - y1_absolute_shift), (float)(x2_absolute_shift - x1_absolute_shift));
+    const float rotate_angle = (radians_cur - radians_org) * RAD_TO_DEG;
+
+    ESP_LOGD(TAG, "Alignment -- rotate_angle: %f - x_relative_shift: %d - y_relative_shift: %d", rotate_angle, x1_relative_shift, y1_relative_shift);
+
+    // --- 5. Wende Rotation & Shift an ---
+    if ((rotate_angle != 0.0f) || (x1_relative_shift != 0 || y1_relative_shift != 0))
+    {
+        if (rotate_angle > _temp1->search_a)
+        {
+            ESP_LOGD(TAG, "Alignment outside the search area -- rotate_angle: %f - max_rotate_angle: %f", rotate_angle, _temp1->search_a);
+        }
+
+        if ((x1_relative_shift > _temp1->search_x) || (y1_relative_shift > _temp1->search_y))
+        {
+            ESP_LOGD(TAG, "Alignment outside the search area -- x_relative_shift: %d - search_x: %d", x1_relative_shift, _temp1->search_x);
+            ESP_LOGD(TAG, "Alignment outside the search area -- y_relative_shift: %d - search_y: %d", y1_relative_shift, _temp1->search_y);
+        }
+
+        CRotateImage rt("Align", this, ImageTMP);
+
+        if (isSimilar1 && isSimilar2)
+        {
+            _temp1->fastalg.angle = rotate_angle;
+            _temp2->fastalg.angle = rotate_angle;
+
+            rt.ImageTransform(rotate_angle, _temp1->target_x, _temp1->target_y, x1_relative_shift, y1_relative_shift, _antiAlias);
+        }
+        else if (_temp1->fastalg.valid && _temp2->fastalg.valid)
+        {
+            int x1_relative_shift_fast = (_temp1->target_x - _temp1->fastalg.x);
+            int y1_relative_shift_fast = (_temp1->target_y - _temp1->fastalg.y);
+
+            if ((_temp1->fastalg.angle != 0.0f) || (x1_relative_shift_fast != 0) || (y1_relative_shift_fast != 0))
+            {
+                rt.ImageTransform(_temp1->fastalg.angle, _temp1->target_x, _temp1->target_y, x1_relative_shift_fast, y1_relative_shift_fast, _antiAlias);
+            }
+        }
+    }
+
+    // --- 6. Rückgabewert ---
+    // Wenn beide Templates gefunden → FAST OK
     return (isSimilar1 && isSimilar2);
 }
 

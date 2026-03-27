@@ -11,9 +11,9 @@
 #include "time_sntp.h"
 
 #include "esp_log.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
-static const char *TAG = "POSTPROC";
+static const char *TAG = "ClassFlowPostProcessing";
 
 std::string ClassFlowPostProcessing::getNumbersName()
 {
@@ -171,20 +171,18 @@ bool ClassFlowPostProcessing::SetPreValue(double _newvalue, string _numbers, boo
 
 bool ClassFlowPostProcessing::LoadPreValue(void)
 {
+    FILE *pFile = fopen(FilePreValue.c_str(), "r");
+    if (pFile == NULL)
+    {
+        return false;
+    }
+
     std::vector<string> splitted;
-    FILE *pFile;
     char zw[1024];
     string zwtime, zwvalue, name;
     bool _done = false;
 
     UpdatePreValueINI = false; // Conversion to the new format
-
-    pFile = fopen(FilePreValue.c_str(), "r");
-
-    if (pFile == NULL)
-    {
-        return false;
-    }
 
     // Makes sure that an empty file is treated as such.
     zw[0] = '\0';
@@ -195,10 +193,11 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
 
     if (zwtime.length() == 0)
     {
+        fclose(pFile);
         return false;
     }
 
-    splitted = HelperZerlegeZeile(zwtime, "\t");
+    splitted = SplitLineHelper(zwtime, "\t");
 
     //  Conversion to the new format
     if (splitted.size() > 1)
@@ -254,7 +253,7 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
             else
             {
                 ESP_LOGD(TAG, "Read line Prevalue.ini: %s", zw);
-                splitted = HelperZerlegeZeile(trim(std::string(zw)), "\t");
+                splitted = SplitLineHelper(trim(std::string(zw)), "\t");
 
                 if (splitted.size() > 1)
                 {
@@ -319,7 +318,6 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
 
 void ClassFlowPostProcessing::SavePreValue()
 {
-    FILE *pFile;
     string _zw;
 
     // PreValues unchanged --> File does not have to be rewritten
@@ -328,7 +326,7 @@ void ClassFlowPostProcessing::SavePreValue()
         return;
     }
 
-    pFile = fopen(FilePreValue.c_str(), "w");
+    FILE *pFile = fopen(FilePreValue.c_str(), "w");
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
@@ -358,43 +356,37 @@ ClassFlowPostProcessing::ClassFlowPostProcessing(std::vector<ClassFlow *> *lfc, 
     PreValueUse = false;
     PreValueAgeStartup = 30;
     ErrorMessage = false;
-    ListFlowControll = NULL;
+    ListFlowControl = NULL;
     FilePreValue = FormatFileName("/sdcard/config/prevalue.ini");
-    ListFlowControll = lfc;
+    ListFlowControl = lfc;
     flowTakeImage = NULL;
     UpdatePreValueINI = false;
     flowAnalog = _analog;
     flowDigit = _digit;
 
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowTakeImage") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowTakeImage") == 0)
         {
-            flowTakeImage = (ClassFlowTakeImage *)(*ListFlowControll)[i];
+            flowTakeImage = (ClassFlowTakeImage *)(*ListFlowControl)[i];
         }
     }
 }
 
 void ClassFlowPostProcessing::handleDecimalExtendedResolution(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
         bool _zwdc = alphanumericToBoolean(_value);
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->isExtendedResolution = _zwdc;
@@ -404,17 +396,12 @@ void ClassFlowPostProcessing::handleDecimalExtendedResolution(string _decsep, st
 
 void ClassFlowPostProcessing::handleDecimalSeparator(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
@@ -426,7 +413,6 @@ void ClassFlowPostProcessing::handleDecimalSeparator(string _decsep, string _val
             _zwdc = std::stoi(_value);
         }
 
-        //  Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->DecimalShift = _zwdc;
@@ -439,17 +425,12 @@ void ClassFlowPostProcessing::handleDecimalSeparator(string _decsep, string _val
 
 void ClassFlowPostProcessing::handleAnalogToDigitTransitionStart(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
@@ -461,7 +442,6 @@ void ClassFlowPostProcessing::handleAnalogToDigitTransitionStart(string _decsep,
             _zwdc = std::stof(_value);
         }
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->AnalogToDigitTransitionStart = _zwdc;
@@ -471,24 +451,18 @@ void ClassFlowPostProcessing::handleAnalogToDigitTransitionStart(string _decsep,
 
 void ClassFlowPostProcessing::handleAllowNegativeRate(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
         bool _zwdc = alphanumericToBoolean(_value);
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->AllowNegativeRates = _zwdc;
@@ -498,23 +472,18 @@ void ClassFlowPostProcessing::handleAllowNegativeRate(string _decsep, string _va
 
 void ClassFlowPostProcessing::handleIgnoreLeadingNaN(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
     }
-    else
-    {
-        _digit = "default";
-    }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
         bool _zwdc = alphanumericToBoolean(_value);
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->IgnoreLeadingNaN = _zwdc;
@@ -524,29 +493,23 @@ void ClassFlowPostProcessing::handleIgnoreLeadingNaN(string _decsep, string _val
 
 void ClassFlowPostProcessing::handleMaxRateType(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
     }
-    else
-    {
-        _digit = "default";
-    }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
         t_RateType _zwdc = AbsoluteChange;
-
-        if (toUpper(_value) == "RATECHANGE")
+        toUpper(_value);
+        if (_value == "RATECHANGE")
         {
             _zwdc = RateChange;
         }
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->MaxRateType = _zwdc;
@@ -556,17 +519,12 @@ void ClassFlowPostProcessing::handleMaxRateType(string _decsep, string _value)
 
 void ClassFlowPostProcessing::handleMaxRateValue(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
@@ -578,7 +536,6 @@ void ClassFlowPostProcessing::handleMaxRateValue(string _decsep, string _value)
             _zwdc = std::stof(_value);
         }
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->useMaxRateValue = true;
@@ -589,17 +546,12 @@ void ClassFlowPostProcessing::handleMaxRateValue(string _decsep, string _value)
 
 void ClassFlowPostProcessing::handleChangeRateThreshold(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
@@ -611,7 +563,6 @@ void ClassFlowPostProcessing::handleChangeRateThreshold(string _decsep, string _
             _zwdc = std::stof(_value);
         }
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->ChangeRateThreshold = _zwdc;
@@ -621,24 +572,18 @@ void ClassFlowPostProcessing::handleChangeRateThreshold(string _decsep, string _
 
 void ClassFlowPostProcessing::handlecheckDigitIncreaseConsistency(std::string _decsep, std::string _value)
 {
-    std::string _digit;
+    std::string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-    // ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
 
     if (_pospunkt > -1)
     {
         _digit = _decsep.substr(0, _pospunkt);
-    }
-    else
-    {
-        _digit = "default";
     }
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
         bool _rt = alphanumericToBoolean(_value);
 
-        // Set to default first (if nothing else is set)
         if ((_digit == "default") || (NUMBERS[j]->name == _digit))
         {
             NUMBERS[j]->checkDigitIncreaseConsistency = _rt;
@@ -648,92 +593,92 @@ void ClassFlowPostProcessing::handlecheckDigitIncreaseConsistency(std::string _d
 
 bool ClassFlowPostProcessing::ReadParameter(FILE *pfile, string &aktparamgraph)
 {
-    std::vector<string> splitted;
-    int _n;
-
     aktparamgraph = trim(aktparamgraph);
-
     if (aktparamgraph.size() == 0)
     {
-        if (!this->GetNextParagraph(pfile, aktparamgraph))
+        if (!GetNextParagraph(pfile, aktparamgraph))
         {
             return false;
         }
     }
 
-    // Paragraph does not fit PostProcessing
-    if (aktparamgraph.compare("[PostProcessing]") != 0)
+    if (toUpper(aktparamgraph).compare("[POSTPROCESSING]") != 0)
     {
         return false;
     }
 
     InitNUMBERS();
 
-    while (this->getNextLine(pfile, &aktparamgraph) && !this->isNewParagraph(aktparamgraph))
+    std::vector<string> splitted;
+
+    while (getNextLine(pfile, &aktparamgraph) && !isNewParagraph(aktparamgraph))
     {
-        splitted = ZerlegeZeile(aktparamgraph);
-        std::string _param = GetParameterName(splitted[0]);
-
-        if ((toUpper(_param) == "EXTENDEDRESOLUTION") && (splitted.size() > 1))
+        splitted = SplitLine(aktparamgraph);
+        if (splitted.size() > 1)
         {
-            handleDecimalExtendedResolution(splitted[0], splitted[1]);
-        }
+            std::string _param = toUpper(GetParameterName(splitted[0]));
 
-        if ((toUpper(_param) == "DECIMALSHIFT") && (splitted.size() > 1))
-        {
-            handleDecimalSeparator(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "ANALOGTODIGITTRANSITIONSTART") && (splitted.size() > 1))
-        {
-            handleAnalogToDigitTransitionStart(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "MAXRATEVALUE") && (splitted.size() > 1))
-        {
-            handleMaxRateValue(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "MAXRATETYPE") && (splitted.size() > 1))
-        {
-            handleMaxRateType(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "PREVALUEUSE") && (splitted.size() > 1))
-        {
-            PreValueUse = alphanumericToBoolean(splitted[1]);
-        }
-
-        if ((toUpper(_param) == "CHANGERATETHRESHOLD") && (splitted.size() > 1))
-        {
-            handleChangeRateThreshold(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "CHECKDIGITINCREASECONSISTENCY") && (splitted.size() > 1))
-        {
-            handlecheckDigitIncreaseConsistency(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "ALLOWNEGATIVERATES") && (splitted.size() > 1))
-        {
-            handleAllowNegativeRate(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "ERRORMESSAGE") && (splitted.size() > 1))
-        {
-            ErrorMessage = alphanumericToBoolean(splitted[1]);
-        }
-
-        if ((toUpper(_param) == "IGNORELEADINGNAN") && (splitted.size() > 1))
-        {
-            handleIgnoreLeadingNaN(splitted[0], splitted[1]);
-        }
-
-        if ((toUpper(_param) == "PREVALUEAGESTARTUP") && (splitted.size() > 1))
-        {
-            if (isStringNumeric(splitted[1]))
+            if (_param == "EXTENDEDRESOLUTION")
             {
-                PreValueAgeStartup = std::stoi(splitted[1]);
+                handleDecimalExtendedResolution(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "DECIMALSHIFT")
+            {
+                handleDecimalSeparator(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "ANALOGTODIGITTRANSITIONSTART")
+            {
+                handleAnalogToDigitTransitionStart(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "MAXRATEVALUE")
+            {
+                handleMaxRateValue(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "MAXRATETYPE")
+            {
+                handleMaxRateType(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "PREVALUEUSE")
+            {
+                PreValueUse = alphanumericToBoolean(splitted[1]);
+            }
+
+            else if (_param == "CHANGERATETHRESHOLD")
+            {
+                handleChangeRateThreshold(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "CHECKDIGITINCREASECONSISTENCY")
+            {
+                handlecheckDigitIncreaseConsistency(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "ALLOWNEGATIVERATES")
+            {
+                handleAllowNegativeRate(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "ERRORMESSAGE")
+            {
+                ErrorMessage = alphanumericToBoolean(splitted[1]);
+            }
+
+            else if (_param == "IGNORELEADINGNAN")
+            {
+                handleIgnoreLeadingNaN(splitted[0], splitted[1]);
+            }
+
+            else if (_param == "PREVALUEAGESTARTUP")
+            {
+                if (isStringNumeric(splitted[1]))
+                {
+                    PreValueAgeStartup = std::stoi(splitted[1]);
+                }
             }
         }
     }

@@ -10,13 +10,13 @@
 #include "ClassFlowPostProcessing.h"
 #include "ClassFlowAlignment.h"
 #include "esp_log.h"
-#include "../../include/defines.h"
+#include "defines.h"
 
 #include "ClassLogFile.h"
 
 #include <time.h>
 
-static const char* TAG = "WEBHOOK";
+static const char *TAG = "ClassFlowWebhook";
 
 void ClassFlowWebhook::SetInitialParameter(void)
 {
@@ -24,148 +24,148 @@ void ClassFlowWebhook::SetInitialParameter(void)
     flowpostprocessing = NULL;
     flowAlignment = NULL;
     previousElement = NULL;
-    ListFlowControll = NULL; 
+    ListFlowControl = NULL;
     disabled = false;
     WebhookEnable = false;
     WebhookUploadImg = 0;
-}       
+}
 
 ClassFlowWebhook::ClassFlowWebhook()
 {
     SetInitialParameter();
 }
 
-ClassFlowWebhook::ClassFlowWebhook(std::vector<ClassFlow*>* lfc)
+ClassFlowWebhook::ClassFlowWebhook(std::vector<ClassFlow *> *lfc)
 {
     SetInitialParameter();
 
-    ListFlowControll = lfc;
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    ListFlowControl = lfc;
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowPostProcessing") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowPostProcessing") == 0)
         {
-            flowpostprocessing = (ClassFlowPostProcessing*) (*ListFlowControll)[i];
+            flowpostprocessing = (ClassFlowPostProcessing *)(*ListFlowControl)[i];
         }
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowAlignment") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowAlignment") == 0)
         {
-            flowAlignment = (ClassFlowAlignment*) (*ListFlowControll)[i];
+            flowAlignment = (ClassFlowAlignment *)(*ListFlowControl)[i];
         }
-
     }
 }
 
-ClassFlowWebhook::ClassFlowWebhook(std::vector<ClassFlow*>* lfc, ClassFlow *_prev)
+ClassFlowWebhook::ClassFlowWebhook(std::vector<ClassFlow *> *lfc, ClassFlow *_prev)
 {
     SetInitialParameter();
 
     previousElement = _prev;
-    ListFlowControll = lfc;
+    ListFlowControl = lfc;
 
-    for (int i = 0; i < ListFlowControll->size(); ++i)
+    for (int i = 0; i < ListFlowControl->size(); ++i)
     {
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowPostProcessing") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowPostProcessing") == 0)
         {
-            flowpostprocessing = (ClassFlowPostProcessing*) (*ListFlowControll)[i];
+            flowpostprocessing = (ClassFlowPostProcessing *)(*ListFlowControl)[i];
         }
-        if (((*ListFlowControll)[i])->name().compare("ClassFlowAlignment") == 0)
+        if (((*ListFlowControl)[i])->name().compare("ClassFlowAlignment") == 0)
         {
-            flowAlignment = (ClassFlowAlignment*) (*ListFlowControll)[i];
+            flowAlignment = (ClassFlowAlignment *)(*ListFlowControl)[i];
         }
     }
 }
 
-
-bool ClassFlowWebhook::ReadParameter(FILE* pfile, string& aktparamgraph)
+bool ClassFlowWebhook::ReadParameter(FILE *pfile, string &aktparamgraph)
 {
+    aktparamgraph = trim(aktparamgraph);
+    if (aktparamgraph.size() == 0)
+    {
+        if (!GetNextParagraph(pfile, aktparamgraph))
+        {
+            return false;
+        }
+    }
+
+    if (toUpper(aktparamgraph).compare("[WEBHOOK]") != 0)
+    {
+        return false;
+    }
+
     std::vector<string> splitted;
 
-    aktparamgraph = trim(aktparamgraph);
-    printf("akt param: %s\n", aktparamgraph.c_str());
-
-    if (aktparamgraph.size() == 0)
-        if (!this->GetNextParagraph(pfile, aktparamgraph))
-            return false;
-
-    if (toUpper(aktparamgraph).compare("[WEBHOOK]") != 0) 
-        return false;
-
-    
-
-    while (this->getNextLine(pfile, &aktparamgraph) && !this->isNewParagraph(aktparamgraph))
+    while (getNextLine(pfile, &aktparamgraph) && !isNewParagraph(aktparamgraph))
     {
-        ESP_LOGD(TAG, "while loop reading line: %s", aktparamgraph.c_str());
-        splitted = ZerlegeZeile(aktparamgraph);
-        std::string _param = GetParameterName(splitted[0]);
-            
-        if ((toUpper(_param) == "URI") && (splitted.size() > 1))
+        splitted = SplitLine(aktparamgraph);
+        if (splitted.size() > 1)
         {
-            this->uri = splitted[1];
-        }
-        if (((toUpper(_param) == "APIKEY")) && (splitted.size() > 1))
-        {
-            this->apikey = splitted[1];
-        }
-        if (((toUpper(_param) == "UPLOADIMG")) && (splitted.size() > 1))
-        {
-            if (toUpper(splitted[1]) == "1")
+            std::string _param = toUpper(GetParameterName(splitted[0]));
+            std::string _value = splitted[1];
+
+            if (_param == "URI")
             {
-                this->WebhookUploadImg = 1;
-            } else if (toUpper(splitted[1]) == "2")
+                uri = _value;
+            }
+            else if (_param == "APIKEY")
             {
-                this->WebhookUploadImg = 2;
+                apikey = _value;
+            }
+            else if (_param == "UPLOADIMG")
+            {
+                if (toUpper(_value) == "1")
+                {
+                    WebhookUploadImg = 1;
+                }
+                else if (toUpper(_value) == "2")
+                {
+                    WebhookUploadImg = 2;
+                }
             }
         }
     }
-    
-    WebhookInit(uri,apikey);
+
+    WebhookInit(uri, apikey);
     WebhookEnable = true;
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Webhook Enabled for Uri " + uri);
 
-    printf("uri:         %s\n", uri.c_str());   
     return true;
 }
 
-
 void ClassFlowWebhook::handleMeasurement(string _decsep, string _value)
 {
-    string _digit, _decpos;
+    string _digit = "default";
     int _pospunkt = _decsep.find_first_of(".");
-//    ESP_LOGD(TAG, "Name: %s, Pospunkt: %d", _decsep.c_str(), _pospunkt);
+
     if (_pospunkt > -1)
+    {
         _digit = _decsep.substr(0, _pospunkt);
-    else
-        _digit = "default";
+    }
+
     for (int j = 0; j < flowpostprocessing->NUMBERS.size(); ++j)
     {
-        if (_digit == "default")                        //  Set to default first (if nothing else is set)
-        {
-            flowpostprocessing->NUMBERS[j]->MeasurementV2 = _value;
-        }
-        if (flowpostprocessing->NUMBERS[j]->name == _digit)
+        if ((_digit == "default") || (flowpostprocessing->NUMBERS[j]->name == _digit))
         {
             flowpostprocessing->NUMBERS[j]->MeasurementV2 = _value;
         }
     }
 }
-
 
 bool ClassFlowWebhook::doFlow(string zwtime)
 {
     if (!WebhookEnable)
+    {
         return true;
+    }
 
     if (flowpostprocessing)
     {
-        printf("vor sende WebHook");
         bool numbersWithError = WebhookPublish(flowpostprocessing->GetNumbers());
 
-        #ifdef ALGROI_LOAD_FROM_MEM_AS_JPG
-            if ((WebhookUploadImg == 1 || (WebhookUploadImg != 0 && numbersWithError)) && flowAlignment && flowAlignment->AlgROI) {
-                WebhookUploadPic(flowAlignment->AlgROI);
-            }
-        #endif
+#ifdef ALGROI_LOAD_FROM_MEM_AS_JPG
+        if ((WebhookUploadImg == 1 || (WebhookUploadImg != 0 && numbersWithError)) && flowAlignment && flowAlignment->AlgROI)
+        {
+            WebhookUploadPic(flowAlignment->AlgROI);
+        }
+#endif
     }
-       
+
     return true;
 }
-#endif //ENABLE_WEBHOOK
+#endif // ENABLE_WEBHOOK
