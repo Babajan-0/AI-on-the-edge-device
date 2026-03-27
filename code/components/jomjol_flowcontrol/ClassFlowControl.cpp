@@ -16,6 +16,8 @@
 #include "server_mqtt.h"
 #endif // ENABLE_MQTT
 
+#include "sdcard_check.h"
+#include "server_file.h"
 #include "server_help.h"
 #include "MainFlowControl.h"
 #include "basic_auth.h"
@@ -48,14 +50,16 @@ void ClassFlowControl::InitFlow(std::string config)
 {
     aktstatus = "Initialization";
     aktstatusWithTime = aktstatus;
-
     config = FormatFileName(config);
+
     FILE *pFile = fopen(config.c_str(), "r");
     if (!pFile)
     {
         ESP_LOGE(TAG, "Cannot open file: %s", config.c_str());
         return;
     }
+    sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
     char temp_char[256];
     std::string line = "";
@@ -87,6 +91,7 @@ void ClassFlowControl::InitFlow(std::string config)
     }
 
     fclose(pFile);
+    sd_write_accesses--;
 }
 
 bool ClassFlowControl::doFlow(string time)
@@ -714,18 +719,19 @@ bool ClassFlowControl::UpdatePrevalue(std::string _newvalue, std::string _number
 int ClassFlowControl::CleanTempFolder()
 {
     ESP_LOGD(TAG, "Clean up temporary folder to avoid damage of sdcard sectors: /sdcard/img_tmp");
-    DIR *dir = opendir("/sdcard/img_tmp");
 
-    if (!dir)
+    DIR *pDir = opendir("/sdcard/img_tmp");
+    if (!pDir)
     {
         ESP_LOGE(TAG, "Failed to stat dir: /sdcard/img_tmp");
         return -1;
     }
+    flowctrl.sd_write_accesses++;
 
     struct dirent *entry;
     int deleted = 0;
 
-    while ((entry = readdir(dir)) != NULL)
+    while ((entry = readdir(pDir)) != NULL)
     {
         char path[512];
         snprintf(path, sizeof(path), "/sdcard/img_tmp/%s", entry->d_name);
@@ -746,7 +752,8 @@ int ClassFlowControl::CleanTempFolder()
         }
     }
 
-    closedir(dir);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
     ESP_LOGD(TAG, "%d files deleted", deleted);
 
     return 0;
@@ -757,9 +764,9 @@ esp_err_t ClassFlowControl::SendRawJPG(httpd_req_t *req)
     return flowtakeimage != NULL ? flowtakeimage->SendRawJPG(req) : ESP_FAIL;
 }
 
-esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
+esp_err_t ClassFlowControl::GetJPGStream(httpd_req_t *req, std::string _filename)
 {
-    ESP_LOGD(TAG, "ClassFlowControl::GetJPGStream %s", _fn.c_str());
+    ESP_LOGD(TAG, "ClassFlowControl::GetJPGStream %s", _filename.c_str());
 
 #ifdef DEBUG_DETAIL_ON
     LogFile.WriteHeapInfo("ClassFlowControl::GetJPGStream - Start");
@@ -769,7 +776,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
     esp_err_t result = ESP_FAIL;
     bool _sendDelete = false;
 
-    if (_fn == "alg.jpg")
+    if (_filename == "alg.jpg")
     {
         if (flowalignment && flowalignment->ImageBasis->ImageOkay())
         {
@@ -781,7 +788,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
             return ESP_FAIL;
         }
     }
-    else if (_fn == "alg_roi.jpg")
+    else if (_filename == "alg_roi.jpg")
     {
 #ifdef ALGROI_LOAD_FROM_MEM_AS_JPG // no CImageBasis needed to create alg_roi.jpg (ca. 790kB less RAM)
         if (aktstatus.find("Initialization (delayed)") != -1)
@@ -887,7 +894,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
 
         for (int i = 0; i < htmlinfo.size(); ++i)
         {
-            if (_fn == htmlinfo[i]->filename)
+            if (_filename == htmlinfo[i]->filename)
             {
                 if (htmlinfo[i]->image)
                 {
@@ -895,7 +902,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
                 }
             }
 
-            if (_fn == htmlinfo[i]->filename_org)
+            if (_filename == htmlinfo[i]->filename_org)
             {
                 if (htmlinfo[i]->image_org)
                 {
@@ -913,7 +920,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
 
             for (int i = 0; i < htmlinfo.size(); ++i)
             {
-                if (_fn == htmlinfo[i]->filename)
+                if (_filename == htmlinfo[i]->filename)
                 {
                     if (htmlinfo[i]->image)
                     {
@@ -921,7 +928,7 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
                     }
                 }
 
-                if (_fn == htmlinfo[i]->filename_org)
+                if (_filename == htmlinfo[i]->filename_org)
                 {
                     if (htmlinfo[i]->image_org)
                     {
@@ -940,8 +947,8 @@ esp_err_t ClassFlowControl::GetJPGStream(std::string _fn, httpd_req_t *req)
 
     if (_send)
     {
-        ESP_LOGD(TAG, "Sending file: %s ...", _fn.c_str());
-        set_content_type_from_file(req, _fn.c_str());
+        ESP_LOGD(TAG, "Sending file: %s ...", _filename.c_str());
+        set_content_type_from_file(req, _filename.c_str());
         result = _send->SendJPGtoHTTP(req);
 
         /* Respond with an empty chunk to signal HTTP response completion */

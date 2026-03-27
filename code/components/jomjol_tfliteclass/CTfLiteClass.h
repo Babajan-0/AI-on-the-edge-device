@@ -15,28 +15,28 @@
 class CTfLiteClass
 {
 protected:
-    tflite::MicroMutableOpResolver<10> resolver;
+    tflite::MicroMutableOpResolver<11> resolver;
     const tflite::Model *model;
     tflite::MicroInterpreter *interpreter;
     TfLiteTensor *output = nullptr;
 
-    int kTensorArenaSize;
-    uint8_t *tensor_arena;
+    int kTensorArenaSize = 0;
+    uint8_t *tensor_arena = nullptr;
 
     unsigned char *modelfile = NULL;
 
-    float *input;
-    int input_i;
-    int im_height, im_width, im_channel;
+    float *input = nullptr;
+    int input_i = 0;
+    int im_height = 0, im_width = 0, im_channel = 3;
 
     long GetFileSize(std::string filename);
-    bool ReadFileToModel(std::string _fn);
-    void MakeStaticResolver();
+    bool ReadFileToModel(std::string filename);
+    bool MakeStaticResolver(void);
 
 public:
     CTfLiteClass();
     ~CTfLiteClass();
-    bool LoadModel(std::string _fn);
+    bool LoadModel(std::string filename);
     bool MakeAllocate();
     void GetInputTensorSize();
     bool LoadInputImageBasis(CImageBasis *rs);

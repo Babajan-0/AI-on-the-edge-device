@@ -504,18 +504,6 @@ void GpioHandler::clear()
     // gpio_uninstall_isr_service(); can't uninstall, isr service is used by camera
 }
 
-void GpioHandler::registerGpioUri()
-{
-    ESP_LOGI(TAG, "server_GPIO - Registering URI handlers");
-
-    httpd_uri_t camuri = {};
-    camuri.method = HTTP_GET;
-    camuri.uri = "/GPIO";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(callHandleHttpRequest);
-    camuri.user_ctx = (void *)this;
-    httpd_register_uri_handler(_httpServer, &camuri);
-}
-
 esp_err_t GpioHandler::handleHttpRequest(httpd_req_t *req)
 {
     ESP_LOGD(TAG, "handleHttpRequest");
@@ -539,8 +527,6 @@ esp_err_t GpioHandler::handleHttpRequest(httpd_req_t *req)
 
     if (httpd_req_get_url_query_str(req, _query, 200) == ESP_OK)
     {
-        ESP_LOGD(TAG, "Query: %s", _query);
-
         if (httpd_query_key_value(_query, "GPIO", _valueGPIO, 30) == ESP_OK)
         {
             ESP_LOGD(TAG, "GPIO is found %s", _valueGPIO);
@@ -790,4 +776,18 @@ void gpio_handler_destroy()
 GpioHandler *gpio_handler_get()
 {
     return gpioHandler;
+}
+
+void GpioHandler::registerGpioUri()
+{
+    ESP_LOGI(TAG, "server_GPIO - Registering URI handlers");
+
+    httpd_uri_t camuri = {};
+    camuri.method = HTTP_GET;
+    camuri.uri = "/GPIO";
+    camuri.handler = APPLY_BASIC_AUTH_FILTER(callHandleHttpRequest);
+    camuri.user_ctx = (void *)"Gpio";
+    httpd_register_uri_handler(_httpServer, &camuri);
+
+    /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */
 }

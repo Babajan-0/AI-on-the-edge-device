@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 
 #include "MainFlowControl.h"
+#include "server_help.h"
 #include "server_file.h"
 #include "server_GPIO.h"
 #ifdef ENABLE_MQTT
@@ -49,8 +50,9 @@ bool initial_setup = false;
 
 static void infinite_loop(void)
 {
-    int i = 0;
     LogFile.WriteToFile(ESP_LOG_INFO, TAG, "When a new firmware is available on the server, press the reset button to download it");
+
+    int i = 0;
     while (1)
     {
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Waiting for a new firmware... (" + to_string(++i) + ")");
@@ -68,12 +70,10 @@ void task_do_Update_ZIP(void *pvParameter)
 
     if (filetype == "ZIP")
     {
-        std::string in, outHtml, outHtmlTmp, outHtmlOld, outbin, zw, retfirmware;
-
-        outHtml = "/sdcard/html";
-        outHtmlTmp = "/sdcard/html_tmp";
-        outHtmlOld = "/sdcard/html_old";
-        outbin = "/sdcard/firmware";
+        std::string outHtml = "/sdcard/html";
+        std::string outHtmlTmp = "/sdcard/html_tmp";
+        std::string outHtmlOld = "/sdcard/html_old";
+        std::string outbin = "/sdcard/firmware";
 
         /* Remove the old and tmp html folder in case they still exist */
         removeFolder(outHtmlTmp.c_str(), TAG);
@@ -81,14 +81,16 @@ void task_do_Update_ZIP(void *pvParameter)
 
         /* Extract the ZIP file. The content of the html folder gets extracted to the temporar folder html-temp. */
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Extracting ZIP file " + _file_name_update + "...");
-        retfirmware = unzip_new(_file_name_update, outHtmlTmp + "/", outHtml + "/", outbin + "/", "/sdcard/", initial_setup);
+        std::string retfirmware = unzip_new(_file_name_update, outHtmlTmp + "/", outHtml + "/", outbin + "/", "/sdcard/", initial_setup);
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Files unzipped.");
 
         /* ZIP file got extracted, replace the old html folder with the new one */
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Renaming folder " + outHtml + " to " + outHtmlOld + "...");
         RenameFolder(outHtml, outHtmlOld);
+
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Renaming folder " + outHtmlTmp + " to " + outHtml + "...");
         RenameFolder(outHtmlTmp, outHtml);
+
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Deleting folder " + outHtmlOld + "...");
         removeFolder(outHtmlOld.c_str(), TAG);
 
@@ -105,6 +107,7 @@ void task_do_Update_ZIP(void *pvParameter)
     {
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Do firmware update - file: " + _file_name_update);
         ota_update_task(_file_name_update);
+
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Trigger reboot due to firmware update");
         doRebootOTA();
     }
@@ -116,44 +119,49 @@ void task_do_Update_ZIP(void *pvParameter)
 
 void CheckUpdate(void)
 {
-    FILE *pfile;
-    if ((pfile = fopen("/sdcard/update.txt", "r")) == NULL)
+    FILE *pFile = fopen("/sdcard/update.txt", "r");
+    if (pFile == NULL)
     {
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "No pending update");
         return;
     }
 
-    char zw[1024] = "";
-    fgets(zw, 1024, pfile);
-    _file_name_update = std::string(zw);
-    if (fgets(zw, 1024, pfile))
+    char temp_char[FILE_PATH_MAX] = "";
+    fgets(temp_char, FILE_PATH_MAX, pFile);
+
+    _file_name_update = std::string(temp_char);
+
+    if (fgets(temp_char, FILE_PATH_MAX, pFile))
     {
-        std::string _szw = std::string(zw);
-        if (_szw == "init")
+        if (temp_char == std::string("init"))
         {
             LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Inital Setup triggered");
         }
     }
 
-    fclose(pfile);
+    fclose(pFile);
+
     DeleteFile("/sdcard/update.txt"); // Prevent Boot Loop!!!
     LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Start update process (" + _file_name_update + ")");
 
     xTaskCreate(&task_do_Update_ZIP, "task_do_Update_ZIP", configMINIMAL_STACK_SIZE * 35, NULL, tskIDLE_PRIORITY + 1, NULL);
     while (1)
-    { // wait until reboot within task_do_Update_ZIP
+    {
+        // wait until reboot within task_do_Update_ZIP
         vTaskDelay(1000 / portTICK_PERIOD_MS);
     }
 }
 
 static bool ota_update_task(std::string fn)
 {
-    esp_err_t err;
-    /* update handle : set by esp_ota_begin(), must be freed via esp_ota_end() */
-    esp_ota_handle_t update_handle = 0;
-    const esp_partition_t *update_partition = NULL;
-
     ESP_LOGI(TAG, "Starting OTA update");
+
+    FILE *pFile = fopen(fn.c_str(), "rb"); // previously only "r
+    if (pFile == NULL)
+    {
+        return false;
+    }
+    setvbuf(pFile, NULL, _IOFBF, SERVER_OTA_SCRATCH_BUFSIZE);
 
     const esp_partition_t *configured = esp_ota_get_boot_partition();
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -163,113 +171,83 @@ static bool ota_update_task(std::string fn)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Configured OTA boot partition at offset " + to_string(configured->address) + ", but running from offset " + to_string(running->address));
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "(This can happen if either the OTA boot data or preferred boot image become somehow corrupted.)");
     }
-    ESP_LOGI(TAG, "Running partition type %d subtype %d (offset 0x%08x)",
-             running->type, running->subtype, (unsigned int)running->address);
+    ESP_LOGI(TAG, "Running partition type %d subtype %d (offset 0x%08x)", running->type, running->subtype, (unsigned int)running->address);
 
-    update_partition = esp_ota_get_next_update_partition(NULL);
-    ESP_LOGI(TAG, "Writing to partition subtype %d at offset 0x%x",
-             update_partition->subtype, (unsigned int)update_partition->address);
-    //    assert(update_partition != NULL);
+    const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
+    ESP_LOGI(TAG, "Writing to partition subtype %d at offset 0x%x", update_partition->subtype, (unsigned int)update_partition->address);
 
+    esp_err_t err;
     int binary_file_length = 0;
+    bool image_header_was_checked = false; // deal with all receive packet
+    /* update handle : set by esp_ota_begin(), must be freed via esp_ota_end() */
+    esp_ota_handle_t update_handle = 0;
 
-    // deal with all receive packet
-    bool image_header_was_checked = false;
-
-    int data_read;
-
-    FILE *pFile = fopen(fn.c_str(), "rb"); // previously only "r
-
-    if (pFile == NULL)
+    int data_read = fread(ota_write_data, 1, SERVER_OTA_SCRATCH_BUFSIZE, pFile);
+    while (data_read)
     {
-        // File does not exist
-        return false;
-    }
-
-    data_read = fread(ota_write_data, 1, SERVER_OTA_SCRATCH_BUFSIZE, pFile);
-
-    while (data_read > 0)
-    {
-        if (data_read < 0)
+        if (image_header_was_checked == false)
         {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Error: SSL data read error");
-            return false;
-        }
-        else if (data_read > 0)
-        {
-            if (image_header_was_checked == false)
+            esp_app_desc_t new_app_info;
+            if (data_read > sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t))
             {
-                esp_app_desc_t new_app_info;
-                if (data_read > sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t))
+                // check current version with downloading
+                memcpy(&new_app_info, &ota_write_data[sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t)], sizeof(esp_app_desc_t));
+                ESP_LOGI(TAG, "New firmware version: %s", new_app_info.version);
+
+                esp_app_desc_t running_app_info;
+                if (esp_ota_get_partition_description(running, &running_app_info) == ESP_OK)
                 {
-                    // check current version with downloading
-                    memcpy(&new_app_info, &ota_write_data[sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t)], sizeof(esp_app_desc_t));
-                    ESP_LOGI(TAG, "New firmware version: %s", new_app_info.version);
-
-                    esp_app_desc_t running_app_info;
-                    if (esp_ota_get_partition_description(running, &running_app_info) == ESP_OK)
-                    {
-                        ESP_LOGI(TAG, "Running firmware version: %s", running_app_info.version);
-                    }
-
-                    const esp_partition_t *last_invalid_app = esp_ota_get_last_invalid_partition();
-                    esp_app_desc_t invalid_app_info;
-                    if (esp_ota_get_partition_description(last_invalid_app, &invalid_app_info) == ESP_OK)
-                    {
-                        ESP_LOGI(TAG, "Last invalid firmware version: %s", invalid_app_info.version);
-                    }
-
-                    // check current version with last invalid partition
-                    if (last_invalid_app != NULL)
-                    {
-                        if (memcmp(invalid_app_info.version, new_app_info.version, sizeof(new_app_info.version)) == 0)
-                        {
-                            LogFile.WriteToFile(ESP_LOG_WARN, TAG, "New version is the same as invalid version");
-                            LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Previously, there was an attempt to launch the firmware with " + string(invalid_app_info.version) + " version, but it failed");
-                            LogFile.WriteToFile(ESP_LOG_WARN, TAG, "The firmware has been rolled back to the previous version");
-                            infinite_loop();
-                        }
-                    }
-
-                    image_header_was_checked = true;
-
-                    err = esp_ota_begin(update_partition, OTA_SIZE_UNKNOWN, &update_handle);
-                    if (err != ESP_OK)
-                    {
-                        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "esp_ota_begin failed (" + string(esp_err_to_name(err)) + ")");
-                        fclose(pFile);
-                        return false;
-                    }
-                    ESP_LOGI(TAG, "esp_ota_begin succeeded");
+                    ESP_LOGI(TAG, "Running firmware version: %s", running_app_info.version);
                 }
-                else
+
+                const esp_partition_t *last_invalid_app = esp_ota_get_last_invalid_partition();
+                esp_app_desc_t invalid_app_info;
+                if (esp_ota_get_partition_description(last_invalid_app, &invalid_app_info) == ESP_OK)
                 {
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "received package is not fit len");
+                    ESP_LOGI(TAG, "Last invalid firmware version: %s", invalid_app_info.version);
+                }
+
+                // check current version with last invalid partition
+                if (last_invalid_app != NULL)
+                {
+                    if (memcmp(invalid_app_info.version, new_app_info.version, sizeof(new_app_info.version)) == 0)
+                    {
+                        LogFile.WriteToFile(ESP_LOG_WARN, TAG, "New version is the same as invalid version");
+                        LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Previously, there was an attempt to launch the firmware with " + string(invalid_app_info.version) + " version, but it failed");
+                        LogFile.WriteToFile(ESP_LOG_WARN, TAG, "The firmware has been rolled back to the previous version");
+                        infinite_loop();
+                    }
+                }
+
+                image_header_was_checked = true;
+
+                err = esp_ota_begin(update_partition, OTA_SIZE_UNKNOWN, &update_handle);
+                if (err != ESP_OK)
+                {
+                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "esp_ota_begin failed (" + string(esp_err_to_name(err)) + ")");
                     fclose(pFile);
                     return false;
                 }
+                ESP_LOGI(TAG, "esp_ota_begin succeeded");
             }
-            err = esp_ota_write(update_handle, (const void *)ota_write_data, data_read);
-            if (err != ESP_OK)
+            else
             {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "received package is not fit len");
                 fclose(pFile);
                 return false;
             }
-            binary_file_length += data_read;
-            ESP_LOGD(TAG, "Written image length %d", binary_file_length);
         }
-        else if (data_read == 0)
+
+        err = esp_ota_write(update_handle, (const void *)ota_write_data, data_read);
+        if (err != ESP_OK)
         {
-            //
-            // * As esp_http_client_read never returns negative error code, we rely on
-            // * `errno` to check for underlying transport connectivity closure if any
-            //
-            if (errno == ECONNRESET || errno == ENOTCONN)
-            {
-                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Connection closed, errno = " + to_string(errno));
-                break;
-            }
+            fclose(pFile);
+            return false;
         }
+
+        binary_file_length += data_read;
+        ESP_LOGD(TAG, "Written image length %d", binary_file_length);
+
         data_read = fread(ota_write_data, 1, SERVER_OTA_SCRATCH_BUFSIZE, pFile);
     }
     fclose(pFile);
@@ -283,6 +261,7 @@ static bool ota_update_task(std::string fn)
         {
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Image validation failed, image is corrupted");
         }
+
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "esp_ota_end failed (" + string(esp_err_to_name(err)) + ")!");
         return false;
     }
@@ -291,9 +270,8 @@ static bool ota_update_task(std::string fn)
     if (err != ESP_OK)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "esp_ota_set_boot_partition failed (" + string(esp_err_to_name(err)) + ")!");
+        return false;
     }
-    //    ESP_LOGI(TAG, "Prepare to restart system!");
-    //    esp_restart();
 
     return true;
 }
@@ -302,10 +280,12 @@ static void print_sha256(const uint8_t *image_hash, const char *label)
 {
     char hash_print[HASH_LEN * 2 + 1];
     hash_print[HASH_LEN * 2] = 0;
+
     for (int i = 0; i < HASH_LEN; ++i)
     {
         sprintf(&hash_print[i * 2], "%02x", image_hash[i]);
     }
+
     ESP_LOGI(TAG, "%s: %s", label, hash_print);
 }
 
@@ -375,6 +355,7 @@ void CheckOTAUpdate(void)
         ESP_LOGD(TAG, "CheckOTAUpdate Partition: ESP_ERR_NOT_FOUND");
         break;
     }
+
     if (esp_ota_get_state_partition(running, &ota_state) == ESP_OK)
     {
         if (ota_state == ESP_OTA_IMG_PENDING_VERIFY)
@@ -397,56 +378,49 @@ void CheckOTAUpdate(void)
 
 esp_err_t handler_ota_update(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_ota_update - Start");
-#endif
-
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "handler_ota_update");
+
     char _query[200];
-    char _filename[100];
-    char _valuechar[30];
-    std::string fn = "/sdcard/firmware/";
-    bool _file_del = false;
-    std::string _task = "";
-
-    if (httpd_req_get_url_query_str(req, _query, 200) == ESP_OK)
+    if (httpd_req_get_url_query_str(req, _query, 200) != ESP_OK)
     {
-        ESP_LOGD(TAG, "Query: %s", _query);
-
-        if (httpd_query_key_value(_query, "task", _valuechar, 30) == ESP_OK)
-        {
-            ESP_LOGD(TAG, "task is found: %s", _valuechar);
-            _task = std::string(_valuechar);
-        }
-
-        if (httpd_query_key_value(_query, "file", _filename, 100) == ESP_OK)
-        {
-            fn.append(_filename);
-            ESP_LOGD(TAG, "File: %s", fn.c_str());
-        }
-        if (httpd_query_key_value(_query, "delete", _filename, 100) == ESP_OK)
-        {
-            fn.append(_filename);
-            _file_del = true;
-            ESP_LOGD(TAG, "Delete Default File: %s", fn.c_str());
-        }
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid query string");
     }
+
+    char _valuechar[30];
+    std::string _task = "";
+    if (httpd_query_key_value(_query, "task", _valuechar, 30) == ESP_OK)
+    {
+        ESP_LOGD(TAG, "task is found: %s", _valuechar);
+        _task = std::string(_valuechar);
+    }
+
+    char _filename[100];
+    std::string fn = "/sdcard/firmware/";
+    if (httpd_query_key_value(_query, "file", _filename, 100) == ESP_OK)
+    {
+        fn.append(_filename);
+        ESP_LOGD(TAG, "File: %s", fn.c_str());
+    }
+
+    bool _file_del = false;
+    if (httpd_query_key_value(_query, "delete", _filename, 100) == ESP_OK)
+    {
+        fn.append(_filename);
+        _file_del = true;
+        ESP_LOGD(TAG, "Delete Default File: %s", fn.c_str());
+    }
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
     if (_task.compare("emptyfirmwaredir") == 0)
     {
         ESP_LOGD(TAG, "Start empty directory /firmware");
         delete_all_in_directory("/sdcard/firmware");
-        std::string zw = "firmware directory deleted - v2\n";
-        ESP_LOGD(TAG, "%s", zw.c_str());
-        printf("Ausgabe: %s\n", zw.c_str());
-
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-        httpd_resp_send(req, zw.c_str(), strlen(zw.c_str()));
-        /* Respond with an empty chunk to signal HTTP response completion */
-        httpd_resp_send_chunk(req, NULL, 0);
 
         ESP_LOGD(TAG, "Done empty directory /firmware");
-        return ESP_OK;
+
+        httpd_resp_send(req, "firmware directory deleted - v2\n", HTTPD_RESP_USE_STRLEN);
+        return httpd_resp_send(req, NULL, 0);
     }
 
     if (_task.compare("update") == 0)
@@ -454,10 +428,8 @@ esp_err_t handler_ota_update(httpd_req_t *req)
         std::string filetype = toUpper(getFileType(fn));
         if (filetype.length() == 0)
         {
-            std::string zw = "Update failed - no file specified (zip, bin, tfl, tlite)";
-            httpd_resp_sendstr_chunk(req, zw.c_str());
-            httpd_resp_sendstr_chunk(req, NULL);
-            return ESP_OK;
+            httpd_resp_send(req, "Update failed - no file specified (zip, bin, tfl, tlite)", HTTPD_RESP_USE_STRLEN);
+            return httpd_resp_send(req, NULL, 0);
         }
 
         if ((filetype == "TFLITE") || (filetype == "TFL"))
@@ -467,85 +439,76 @@ esp_err_t handler_ota_update(httpd_req_t *req)
             CopyFile(fn, out);
             DeleteFile(fn);
 
-            const char *resp_str = "Neural Network File copied.";
-            httpd_resp_sendstr_chunk(req, resp_str);
-            httpd_resp_sendstr_chunk(req, NULL);
-            return ESP_OK;
+            httpd_resp_send(req, "Neural Network File copied.", HTTPD_RESP_USE_STRLEN);
+            return httpd_resp_send(req, NULL, 0);
         }
 
         if ((filetype == "ZIP") || (filetype == "BIN"))
         {
             LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Update for reboot");
+
             FILE *pFile = fopen("/sdcard/update.txt", "w");
+            if (pFile == NULL)
+            {
+                httpd_resp_send(req, "Error creating update.txt!", HTTPD_RESP_USE_STRLEN);
+                return httpd_resp_send(req, NULL, 0);
+            }
+
             fwrite(fn.c_str(), fn.length(), 1, pFile);
             fclose(pFile);
 
-            std::string zw = "reboot\n";
-            httpd_resp_sendstr_chunk(req, zw.c_str());
-            httpd_resp_sendstr_chunk(req, NULL);
             ESP_LOGD(TAG, "Send reboot");
-            return ESP_OK;
+            httpd_resp_send(req, "reboot\n", HTTPD_RESP_USE_STRLEN);
+            return httpd_resp_send(req, NULL, 0);
         }
 
-        std::string zw = "Update failed - no valid file specified (zip, bin, tfl, tlite)!";
-        httpd_resp_sendstr_chunk(req, zw.c_str());
-        httpd_resp_sendstr_chunk(req, NULL);
-        return ESP_OK;
+        httpd_resp_send(req, "Update failed - no valid file specified (zip, bin, tfl, tlite)!", HTTPD_RESP_USE_STRLEN);
+        return httpd_resp_send(req, NULL, 0);
     }
 
     if (_task.compare("unziphtml") == 0)
     {
         ESP_LOGD(TAG, "Task unziphtml");
-        std::string in, out, zw;
 
-        in = "/sdcard/firmware/html.zip";
-        out = "/sdcard/html";
+        std::string in = "/sdcard/firmware/html.zip";
+        std::string out = "/sdcard/html";
 
         delete_all_in_directory(out);
 
         unzip(in, out + "/");
-        zw = "Web Interface Update Successfull!\nNo reboot necessary";
-        httpd_resp_send(req, zw.c_str(), strlen(zw.c_str()));
-        httpd_resp_sendstr_chunk(req, NULL);
-        return ESP_OK;
+
+        httpd_resp_send(req, "Web Interface Update Successfull!\nNo reboot necessary", HTTPD_RESP_USE_STRLEN);
+        return httpd_resp_send(req, NULL, 0);
     }
 
     if (_file_del)
     {
         ESP_LOGD(TAG, "Delete !! _file_del: %s", fn.c_str());
         struct stat file_stat;
+
         int _result = stat(fn.c_str(), &file_stat);
         ESP_LOGD(TAG, "Ergebnis %d\n", _result);
+
         if (_result == 0)
         {
             ESP_LOGD(TAG, "Deleting file: %s", fn.c_str());
-            /* Delete file */
             unlink(fn.c_str());
         }
         else
         {
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File does not exist: " + fn);
         }
-        /* Respond with an empty chunk to signal HTTP response completion */
-        std::string zw = "file deleted\n";
-        ESP_LOGD(TAG, "%s", zw.c_str());
-        httpd_resp_send(req, zw.c_str(), strlen(zw.c_str()));
-        httpd_resp_send_chunk(req, NULL, 0);
-        return ESP_OK;
-    }
 
-    string zw = "ota without parameter - should not be the case!";
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    httpd_resp_send(req, zw.c_str(), strlen(zw.c_str()));
-    httpd_resp_send_chunk(req, NULL, 0);
+        /* Respond with an empty chunk to signal HTTP response completion */
+        ESP_LOGD(TAG, "%s", "file deleted");
+        httpd_resp_send(req, "file deleted\n", HTTPD_RESP_USE_STRLEN);
+        return httpd_resp_send(req, NULL, 0);
+    }
 
     LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ota without parameter - should not be the case!");
 
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_ota_update - Done");
-#endif
-
-    return ESP_OK;
+    httpd_resp_send(req, "ota without parameter - should not be the case!", HTTPD_RESP_USE_STRLEN);
+    return httpd_resp_send(req, NULL, 0);
 }
 
 void hard_restart(void)
@@ -566,8 +529,12 @@ void task_reboot(void *DeleteMainFlow)
 {
     // write a reboot, to identify a reboot by purpouse
     FILE *pFile = fopen("/sdcard/reboot.txt", "w");
-    std::string _s_zw = "reboot";
-    fwrite(_s_zw.c_str(), strlen(_s_zw.c_str()), 1, pFile);
+    if (pFile == NULL)
+    {
+        ESP_LOGE(TAG, "Error writing /sdcard/reboot.txt file");
+    }
+
+    fwrite("reboot", strlen("reboot"), 1, pFile);
     fclose(pFile);
 
     vTaskDelay(3000 / portTICK_PERIOD_MS);
@@ -606,6 +573,8 @@ void task_reboot(void *DeleteMainFlow)
     gpio_handler_destroy();
 
     WIFIDestroy();
+
+    ESP_LOGI(TAG, "Reboot: the ESP32 still has access to %i files", flowctrl.sd_write_accesses);
 
     vTaskDelay(3000 / portTICK_PERIOD_MS);
     esp_restart(); // Reset type: CPU reset (Reset both CPUs)
@@ -657,6 +626,8 @@ void doRebootOTA(void)
         gpio_set_level(CAM_PIN_PWDN, 1);
     }
 
+    ESP_LOGI(TAG, "RebootOTA: the ESP32 still has access to %i files", flowctrl.sd_write_accesses);
+
     vTaskDelay(5000 / portTICK_PERIOD_MS);
     esp_restart(); // Reset type: CPU reset (Reset both CPUs)
 
@@ -688,10 +659,6 @@ esp_err_t handler_reboot(httpd_req_t *req)
 
     doReboot();
 
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_reboot - Done");
-#endif
-
     return ESP_OK;
 }
 
@@ -703,7 +670,7 @@ void register_server_ota_sdcard_uri(httpd_handle_t server)
     camuri.method = HTTP_GET;
     camuri.uri = "/ota";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_ota_update);
-    camuri.user_ctx = (void *)"Do OTA";
+    camuri.user_ctx = (void *)"OTA";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.method = HTTP_GET;
@@ -711,4 +678,6 @@ void register_server_ota_sdcard_uri(httpd_handle_t server)
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_reboot);
     camuri.user_ctx = (void *)"Reboot";
     httpd_register_uri_handler(server, &camuri);
+
+    /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */
 }

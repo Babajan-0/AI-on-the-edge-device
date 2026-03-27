@@ -77,17 +77,20 @@ bool sendHomeAssistantDiscoveryTopic(std::string group, std::string field,
     configTopic = field;
 
     if (group != "" && (*NUMBERS).size() > 1)
-    { // There is more than one meter, prepend the group so we can differentiate them
+    {
+        // There is more than one meter, prepend the group so we can differentiate them
         configTopic = group + "_" + field;
         name = group + " " + name;
     }
 
     if (field == "problem")
-    { // Special case: Binary sensor which is based on error topic
+    {
+        // Special case: Binary sensor which is based on error topic
         component = "binary_sensor";
     }
     else if (field == "flowstart")
-    { // Special case: Button
+    {
+        // Special case: Button
         component = "button";
     }
     else
@@ -355,7 +358,8 @@ esp_err_t sendDiscovery_and_static_Topics(void)
     success |= publishStaticData(1);
 
     if (success)
-    { // Success, clear the flag
+    {
+        // Success, clear the flag
         sendingOf_DiscoveryAndStaticTopics_scheduled = false;
         return ESP_OK;
     }
@@ -370,17 +374,6 @@ esp_err_t sendDiscovery_and_static_Topics(void)
 void GotConnected(std::string maintopic, bool retainFlag)
 {
     // Nothing to do
-}
-
-void register_server_mqtt_uri(httpd_handle_t server)
-{
-    httpd_uri_t uri = {};
-    uri.method = HTTP_GET;
-
-    uri.uri = "/mqtt_publish_discovery";
-    uri.handler = APPLY_BASIC_AUTH_FILTER(scheduleSendingDiscovery_and_static_Topics);
-    uri.user_ctx = (void *)"";
-    httpd_register_uri_handler(server, &uri);
 }
 
 std::string getTimeUnit(void)
@@ -411,6 +404,19 @@ std::string mqttServer_getMainTopic()
 void mqttServer_setDmoticzInTopic(std::string _domoticzintopic)
 {
     domoticzintopic = _domoticzintopic;
+}
+
+void register_server_mqtt_uri(httpd_handle_t server)
+{
+    httpd_uri_t uri = {};
+    uri.method = HTTP_GET;
+
+    uri.uri = "/mqtt_publish_discovery";
+    uri.handler = APPLY_BASIC_AUTH_FILTER(scheduleSendingDiscovery_and_static_Topics);
+    uri.user_ctx = (void *)"Mqtt Discovery";
+    httpd_register_uri_handler(server, &uri);
+
+    /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */
 }
 
 #endif // ENABLE_MQTT

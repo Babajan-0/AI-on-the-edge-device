@@ -19,10 +19,11 @@
         }
     </style>
 
+    <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+	<script type="text/javascript">var domainname = getDomainname();</script>
+
     <link href="edit_style.css" rel="stylesheet">
     <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
-
-    <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
     <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>
     <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
 
@@ -69,7 +70,6 @@
         <input type="checkbox" id="Category_Analog_enabled" value="1"  onclick = 'EnDisableAnalog()' checked >
             <label style="font-weight: bold; font-size: larger;" for="Category_Analog_enabled">Analog ROI Processing</label>
     </p>
-
 
 <div id="div1">
     <table>
@@ -179,7 +179,6 @@ The following settings are only used for easier setup, they are <b>not</b> persi
         </tr>
     </table>
 
-
 <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>
 
@@ -191,14 +190,13 @@ The following settings are only used for easier setup, they are <b>not</b> persi
         drag = false,
         aktindex = 0,
         ROIInfo,
-        category,
+        cofcat,
         param,
         _roialt = "ana",
         enhanceCon = false,
         lockAspectRatio = true,
         lockSizes = false,
-        drawFromCenter = true,
-        domainname = getDomainname();
+        drawFromCenter = true;
 
     function doReboot() {
         var stringota = domainname + "/reboot";
@@ -223,7 +221,7 @@ The following settings are only used for easier setup, they are <b>not</b> persi
 		
         sah1(document.getElementById("div1"), !isEnabled);
 
-        category["Analog"]["enabled"] = isEnabled;
+        cofcat["Analog"]["enabled"] = isEnabled;
         document.getElementById("saveroi").disabled = false;
                 
         if (isEnabled) {
@@ -350,7 +348,7 @@ The following settings are only used for easier setup, they are <b>not</b> persi
 
     function SaveToConfig() {
         //_zwcat = getConfigCategory();
-        category["Analog"]["enabled"] = document.getElementById("Category_Analog_enabled").checked;
+        cofcat["Analog"]["enabled"] = document.getElementById("Category_Analog_enabled").checked;
         WriteConfigININew();
         SaveConfigToServer(domainname);
         UpdateROIs();
@@ -420,9 +418,8 @@ The following settings are only used for easier setup, they are <b>not</b> persi
         var _number = sel.options[sel.selectedIndex].text;
 
         ROIInfo = getROIInfo("analog", _number);
-        // _catzw = getConfigCategory();
 
-        if (category["Analog"]["enabled"] == false) {
+        if (cofcat["Analog"]["enabled"] == false) {
             document.getElementById("Category_Analog_enabled").checked = false;
             EnDisableAnalog();
             firework.launch('Analog ROI processing is disabled. Activate with checkbox if needed', 'warning', 10000);
@@ -567,7 +564,7 @@ The following settings are only used for easier setup, they are <b>not</b> persi
 	
         ParseConfig();
         param = getConfigParameters(); 
-        category = getConfigCategory();
+        cofcat = getConfigCategory();
 		
         canvas.addEventListener('mousedown', mouseDown, false);
         canvas.addEventListener('mouseup', mouseUp, false);
@@ -941,7 +938,6 @@ The following settings are only used for easier setup, they are <b>not</b> persi
     }    
 
     init();
-
 </script>
 </body>
 </html>

@@ -11,11 +11,15 @@ class ClassLogFile
 private:
     std::string logroot;
     std::string logfile;
+
     std::string dataroot;
     std::string datafile;
+
     unsigned short logFileRetentionInDays;
     unsigned short dataLogRetentionInDays;
+
     bool doDataLogToSD;
+
     esp_log_level_t loglevel;
 
 public:
@@ -32,13 +36,10 @@ public:
     void WriteToFile(esp_log_level_t level, std::string tag, std::string message, bool _time);
     void WriteToFile(esp_log_level_t level, std::string tag, std::string message);
 
-    void CloseLogFileAppendHandle();
-
     bool CreateLogDirectories();
     void RemoveOldLogFile();
     void RemoveOldDataLog();
 
-    //    void WriteToData(std::string _ReturnRawValue, std::string _ReturnValue, std::string _ReturnPreValue, std::string _ErrorMessageText, std::string _digit, std::string _analog);
     void WriteToData(std::string _timestamp, std::string _name, std::string _ReturnRawValue, std::string _ReturnValue, std::string _ReturnPreValue, std::string _ReturnRateValue, std::string _ReturnChangeAbsolute, std::string _ErrorMessageText, std::string _digit, std::string _analog);
 
     std::string GetCurrentFileName();

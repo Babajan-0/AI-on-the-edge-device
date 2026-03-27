@@ -20,7 +20,6 @@
 #include "ClassLogFile.h"
 
 #include "MainFlowControl.h"
-
 #include "server_help.h"
 #include "md5.h"
 #ifdef ENABLE_MQTT
@@ -29,24 +28,9 @@
 #include "server_GPIO.h"
 
 #include "Helper.h"
-#include "miniz.h"
 #include "basic_auth.h"
 
 static const char *TAG = "SERVER FILE";
-
-struct file_server_data
-{
-    /* Base path of file storage */
-    char base_path[ESP_VFS_PATH_MAX + 1];
-
-    /* Scratch buffer for temporary storage during file transfer */
-    char scratch[SERVER_FILER_SCRATCH_BUFSIZE];
-};
-
-string SUFFIX_ZW = "_tmp";
-
-static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file);
-static esp_err_t send_datafile(httpd_req_t *req, bool send_full_file);
 
 esp_err_t get_numbers_file_handler(httpd_req_t *req)
 {
@@ -56,26 +40,31 @@ esp_err_t get_numbers_file_handler(httpd_req_t *req)
     httpd_resp_set_type(req, "text/plain");
 
     httpd_resp_sendstr_chunk(req, ret.c_str());
-    httpd_resp_sendstr_chunk(req, NULL);
-
-    return ESP_OK;
+    return httpd_resp_sendstr_chunk(req, NULL);
 }
 
 esp_err_t get_data_file_handler(httpd_req_t *req)
 {
-    struct dirent *entry;
-
-    std::string _filename, _fileext;
-    size_t pos = 0;
-
     const char verz_name[] = "/sdcard/log/data";
     ESP_LOGD(TAG, "Suche data files in /sdcard/log/data");
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "text/plain");
 
-    DIR *dir = opendir(verz_name);
-    while ((entry = readdir(dir)) != NULL)
+    DIR *pDir = opendir(verz_name);
+    if (!pDir)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to stat dir: " + std::string(verz_name) + "!");
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
+    }
+    flowctrl.sd_write_accesses++;
+
+    struct dirent *entry;
+
+    std::string _filename, _fileext;
+    size_t pos = 0;
+
+    while ((entry = readdir(pDir)) != NULL)
     {
         _filename = std::string(entry->d_name);
         ESP_LOGD(TAG, "File: %s", _filename.c_str());
@@ -88,8 +77,11 @@ esp_err_t get_data_file_handler(httpd_req_t *req)
 
         _fileext = _filename;
         pos = _fileext.find_last_of(".");
+
         if (pos != std::string::npos)
+        {
             _fileext = _fileext.erase(0, pos + 1);
+        }
 
         ESP_LOGD(TAG, " Extension: %s", _fileext.c_str());
 
@@ -99,27 +91,35 @@ esp_err_t get_data_file_handler(httpd_req_t *req)
             httpd_resp_sendstr_chunk(req, _filename.c_str());
         }
     }
-    closedir(dir);
 
-    httpd_resp_sendstr_chunk(req, NULL);
-    return ESP_OK;
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
+
+    return httpd_resp_sendstr_chunk(req, NULL);
 }
 
 esp_err_t get_tflite_file_handler(httpd_req_t *req)
 {
-    struct dirent *entry;
-
-    std::string _filename, _fileext;
-    size_t pos = 0;
-
     const char verz_name[] = "/sdcard/config";
     ESP_LOGD(TAG, "Suche TFLITE in /sdcard/config/");
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "text/plain");
 
-    DIR *dir = opendir(verz_name);
-    while ((entry = readdir(dir)) != NULL)
+    DIR *pDir = opendir(verz_name);
+    if (!pDir)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to stat dir: " + std::string(verz_name) + "!");
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
+    }
+    flowctrl.sd_write_accesses++;
+
+    struct dirent *entry;
+
+    std::string _filename, _fileext;
+    size_t pos = 0;
+
+    while ((entry = readdir(pDir)) != NULL)
     {
         _filename = std::string(entry->d_name);
         ESP_LOGD(TAG, "File: %s", _filename.c_str());
@@ -132,8 +132,11 @@ esp_err_t get_tflite_file_handler(httpd_req_t *req)
 
         _fileext = _filename;
         pos = _fileext.find_last_of(".");
+
         if (pos != std::string::npos)
+        {
             _fileext = _fileext.erase(0, pos + 1);
+        }
 
         ESP_LOGD(TAG, " Extension: %s", _fileext.c_str());
 
@@ -143,16 +146,306 @@ esp_err_t get_tflite_file_handler(httpd_req_t *req)
             httpd_resp_sendstr_chunk(req, _filename.c_str());
         }
     }
-    closedir(dir);
 
-    httpd_resp_sendstr_chunk(req, NULL);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
+
+    return httpd_resp_sendstr_chunk(req, NULL);
+}
+
+esp_err_t send_file(httpd_req_t *req, std::string filename)
+{
+    std::string _filename_old = filename;
+    struct stat file_stat;
+    bool _gz_file_exists = false;
+
+    ESP_LOGD(TAG, "old filename: %s", filename.c_str());
+    std::string _filename_temp = std::string(filename) + ".gz";
+
+    // Checks whether the file is available as .gz
+    if (stat(_filename_temp.c_str(), &file_stat) == 0)
+    {
+        filename = _filename_temp;
+
+        ESP_LOGD(TAG, "new filename: %s", filename.c_str());
+        _gz_file_exists = true;
+    }
+
+    FILE *pFile = fopen(filename.c_str(), "r");
+    if (!pFile)
+    {
+        ESP_LOGE(TAG, "Failed to read file: %s", filename.c_str());
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
+    }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
+
+    ESP_LOGD(TAG, "Sending file: %s ...", filename.c_str());
+
+    /* For all files with the following file extention tell the webbrowser to cache them for 12h */
+    if (endsWith(filename, ".html") ||
+        endsWith(filename, ".htm") ||
+        endsWith(filename, ".xml") ||
+        endsWith(filename, ".css") ||
+        endsWith(filename, ".js") ||
+        endsWith(filename, ".map") ||
+        endsWith(filename, ".jpg") ||
+        endsWith(filename, ".jpeg") ||
+        endsWith(filename, ".ico") ||
+        endsWith(filename, ".png") ||
+        endsWith(filename, ".gif") ||
+        // endsWith(filename, ".zip") ||
+        endsWith(filename, ".gz"))
+    {
+        if (filename == "/sdcard/html/setup.html")
+        {
+            httpd_resp_set_hdr(req, "Clear-Site-Data", "\"*\"");
+            set_content_type_from_file(req, filename.c_str());
+        }
+        else if (_gz_file_exists)
+        {
+            httpd_resp_set_hdr(req, "Cache-Control", "max-age=43200");
+            httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+            set_content_type_from_file(req, _filename_old.c_str());
+        }
+        else
+        {
+            httpd_resp_set_hdr(req, "Cache-Control", "max-age=43200");
+            set_content_type_from_file(req, filename.c_str());
+        }
+    }
+    else
+    {
+        set_content_type_from_file(req, filename.c_str());
+    }
+
+    /* Retrieve the pointer to scratch buffer for temporary storage */
+    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
+    size_t chunksize;
+
+    do
+    {
+        /* Read file in chunks into the scratch buffer */
+        chunksize = fread(chunk, 1, SERVER_HELPER_SCRATCH_BUFSIZE, pFile);
+
+        /* Send the buffer contents as HTTP response chunk */
+        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
+        {
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+            ESP_LOGE(TAG, "File sending failed: %s!", filename.c_str());
+
+            /* Abort sending file */
+            httpd_resp_sendstr_chunk(req, NULL);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
+        }
+    } while (chunksize != 0);
+
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
+    ESP_LOGD(TAG, "File sending complete");
+
     return ESP_OK;
 }
 
-/* Send HTTP response with a run-time generated html consisting of
- * a list of all files and folders under the requested path.
- * In case of SPIFFS this returns empty list when path is any
- * string other than '/', since SPIFFS doesn't support directories */
+static esp_err_t send_datafile(httpd_req_t *req, bool send_full_file)
+{
+    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "data_get_last_part_handler");
+    ESP_LOGD(TAG, "uri: %s", req->uri);
+
+    std::string currentfilename = LogFile.GetCurrentFileNameData();
+
+    ESP_LOGD(TAG, "uri: %s, filename: %s, filepath: %s", req->uri, currentfilename.c_str(), currentfilename.c_str());
+
+    FILE *pFile = fopen(currentfilename.c_str(), "r");
+    if (!pFile)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + currentfilename + "!");
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
+    }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    set_content_type_from_file(req, currentfilename.c_str());
+
+    if (!send_full_file)
+    {
+        // Send only last part of file
+        ESP_LOGD(TAG, "Sending last %d bytes of the actual datafile!", LOGFILE_LAST_PART_BYTES);
+
+        if (fseek(pFile, 0, SEEK_END))
+        {
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to get to end of file!");
+
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+            return ESP_FAIL;
+        }
+        else
+        {
+            long pos = ftell(pFile); // Number of bytes in the file
+            ESP_LOGI(TAG, "File contains %ld bytes", pos);
+
+            if (fseek(pFile, pos - std::min((long)LOGFILE_LAST_PART_BYTES, pos), SEEK_SET))
+            {
+                // Go LOGFILE_LAST_PART_BYTES bytes back from EOF
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to go back " + to_string(std::min((long)LOGFILE_LAST_PART_BYTES, pos)) + " bytes within the file!");
+
+                fclose(pFile);
+                flowctrl.sd_write_accesses--;
+                return ESP_FAIL;
+            }
+        }
+
+        /* Find end of line */
+        while (1)
+        {
+            if (fgetc(pFile) == '\n')
+            {
+                break;
+            }
+        }
+    }
+
+    /* Retrieve the pointer to scratch buffer for temporary storage */
+    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
+    size_t chunksize;
+    do
+    {
+        /* Read file in chunks into the scratch buffer */
+        chunksize = fread(chunk, 1, SERVER_FILER_SCRATCH_BUFSIZE, pFile);
+
+        /* Send the buffer contents as HTTP response chunk */
+        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
+        {
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "DataFile sending failed: " + std::string(currentfilename) + "!");
+            httpd_resp_sendstr_chunk(req, NULL);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
+        }
+    } while (chunksize != 0);
+
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
+    ESP_LOGI(TAG, "File sending complete");
+
+    /* Respond with an empty chunk to signal HTTP response completion */
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t datafileact_get_full_handler(httpd_req_t *req)
+{
+    return send_datafile(req, true);
+}
+
+static esp_err_t datafileact_get_last_part_handler(httpd_req_t *req)
+{
+    return send_datafile(req, false);
+}
+
+static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file)
+{
+    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "log_get_last_part_handler");
+    ESP_LOGI(TAG, "uri: %s", req->uri);
+
+    const char *filename = "";
+    std::string currentfilename = LogFile.GetCurrentFileName();
+
+    ESP_LOGD(TAG, "uri: %s, filename: %s, filepath: %s", req->uri, filename, currentfilename.c_str());
+
+    FILE *pFile = fopen(currentfilename.c_str(), "r");
+    if (!pFile)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + currentfilename + "!");
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
+    }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    set_content_type_from_file(req, filename);
+
+    if (!send_full_file)
+    {
+        // Send only last part of file
+        ESP_LOGD(TAG, "Sending last %d bytes of the actual logfile!", LOGFILE_LAST_PART_BYTES);
+
+        /* Adapted from https://www.geeksforgeeks.org/implement-your-own-tail-read-last-n-lines-of-a-huge-file/ */
+        if (fseek(pFile, 0, SEEK_END))
+        {
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to get to end of file!");
+
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+            return ESP_FAIL;
+        }
+        else
+        {
+            long pos = ftell(pFile); // Number of bytes in the file
+            ESP_LOGI(TAG, "File contains %ld bytes", pos);
+
+            if (fseek(pFile, pos - std::min((long)LOGFILE_LAST_PART_BYTES, pos), SEEK_SET))
+            {
+                // Go LOGFILE_LAST_PART_BYTES bytes back from EOF
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to go back " + to_string(std::min((long)LOGFILE_LAST_PART_BYTES, pos)) + " bytes within the file!");
+
+                fclose(pFile);
+                flowctrl.sd_write_accesses--;
+                return ESP_FAIL;
+            }
+        }
+
+        /* Find end of line */
+        while (1)
+        {
+            if (fgetc(pFile) == '\n')
+            {
+                break;
+            }
+        }
+    }
+
+    /* Retrieve the pointer to scratch buffer for temporary storage */
+    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
+    size_t chunksize;
+    do
+    {
+        /* Read file in chunks into the scratch buffer */
+        chunksize = fread(chunk, 1, SERVER_FILER_SCRATCH_BUFSIZE, pFile);
+
+        /* Send the buffer contents as HTTP response chunk */
+        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
+        {
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "LogFile sending failed: " + std::string(currentfilename) + "!");
+            httpd_resp_sendstr_chunk(req, NULL);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
+        }
+    } while (chunksize != 0);
+
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
+    ESP_LOGD(TAG, "File sending complete");
+
+    /* Respond with an empty chunk to signal HTTP response completion */
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t logfileact_get_full_handler(httpd_req_t *req)
+{
+    return send_logfile(req, true);
+}
+
+static esp_err_t logfileact_get_last_part_handler(httpd_req_t *req)
+{
+    return send_logfile(req, false);
+}
+
 static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const char *uripath, bool readonly)
 {
     char entrypath[FILE_PATH_MAX];
@@ -173,8 +466,6 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
         dirpath_corrected[strlen(dirpath_corrected) - 1] = '\0';
     }
 
-    DIR *pdir = opendir(dirpath_corrected);
-
     const size_t dirpath_len = strlen(dirpath);
     ESP_LOGD(TAG, "Dirpath: <%s>, Pathlength: %d", dirpath, dirpath_len);
 
@@ -182,13 +473,13 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
     strlcpy(entrypath, dirpath, sizeof(entrypath));
     ESP_LOGD(TAG, "entrypath: <%s>", entrypath);
 
-    if (!pdir)
+    DIR *pDir = opendir(dirpath_corrected);
+    if (!pDir)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to stat dir: " + std::string(dirpath) + "!");
-        // Respond with 404 Not Found
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
     }
+    flowctrl.sd_write_accesses++;
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
@@ -218,9 +509,9 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
     httpd_resp_sendstr_chunk(req, "<script type=\"text/javascript\" src=\"/file_server.js\"></script>");
     httpd_resp_sendstr_chunk(req, "<script type=\"text/javascript\">initFileServer();</script>");
 
-    std::string _zw = std::string(dirpath);
-    _zw = _zw.substr(8, _zw.length() - 8);
-    _zw = "/delete/" + _zw + "?task=deldircontent";
+    std::string temp_string = std::string(dirpath);
+    temp_string = temp_string.substr(8, temp_string.length() - 8);
+    temp_string = "/delete/" + temp_string + "?task=deldircontent";
 
     // Send file-list table definition and column labels
     httpd_resp_sendstr_chunk(req, "<table id=\"files_table\">"
@@ -230,14 +521,14 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
     if (!readonly)
     {
         httpd_resp_sendstr_chunk(req, "<th><form method=\"post\" action=\"");
-        httpd_resp_sendstr_chunk(req, _zw.c_str());
+        httpd_resp_sendstr_chunk(req, temp_string.c_str());
         httpd_resp_sendstr_chunk(req, "\"><button type=\"submit\">DELETE ALL!</button></form></th></tr>");
     }
 
     httpd_resp_sendstr_chunk(req, "</thead><tbody>\n");
 
     // Iterate over all files / folders and fetch their names and sizes
-    while ((entry = readdir(pdir)) != NULL)
+    while ((entry = readdir(pDir)) != NULL)
     {
         // wlan.ini soll nicht angezeigt werden!
         if (strcmp("wlan.ini", entry->d_name) != 0)
@@ -302,7 +593,8 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
         }
     }
 
-    closedir(pdir);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
 
     // Finish the file list table
     httpd_resp_sendstr_chunk(req, "</tbody></table>");
@@ -311,198 +603,7 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
     httpd_resp_sendstr_chunk(req, "</body></html>");
 
     // Send empty chunk to signal HTTP response completion
-    httpd_resp_sendstr_chunk(req, NULL);
-    return ESP_OK;
-}
-
-static esp_err_t logfileact_get_full_handler(httpd_req_t *req)
-{
-    return send_logfile(req, true);
-}
-
-static esp_err_t logfileact_get_last_part_handler(httpd_req_t *req)
-{
-    return send_logfile(req, false);
-}
-
-static esp_err_t datafileact_get_full_handler(httpd_req_t *req)
-{
-    return send_datafile(req, true);
-}
-
-static esp_err_t datafileact_get_last_part_handler(httpd_req_t *req)
-{
-    return send_datafile(req, false);
-}
-
-static esp_err_t send_datafile(httpd_req_t *req, bool send_full_file)
-{
-    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "data_get_last_part_handler");
-    ESP_LOGD(TAG, "uri: %s", req->uri);
-
-    std::string currentfilename = LogFile.GetCurrentFileNameData();
-
-    ESP_LOGD(TAG, "uri: %s, filename: %s, filepath: %s", req->uri, currentfilename.c_str(), currentfilename.c_str());
-
-    FILE *pFile = fopen(currentfilename.c_str(), "r");
-    if (!pFile)
-    {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + currentfilename + "!");
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
-    }
-
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    set_content_type_from_file(req, currentfilename.c_str());
-
-    if (!send_full_file)
-    {
-        // Send only last part of file
-        ESP_LOGD(TAG, "Sending last %d bytes of the actual datafile!", LOGFILE_LAST_PART_BYTES);
-
-        /* Adapted from https://www.geeksforgeeks.org/implement-your-own-tail-read-last-n-lines-of-a-huge-file/ */
-        if (fseek(pFile, 0, SEEK_END))
-        {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to get to end of file!");
-            fclose(pFile);
-            return ESP_FAIL;
-        }
-        else
-        {
-            long pos = ftell(pFile); // Number of bytes in the file
-            ESP_LOGI(TAG, "File contains %ld bytes", pos);
-
-            if (fseek(pFile, pos - std::min((long)LOGFILE_LAST_PART_BYTES, pos), SEEK_SET))
-            {
-                // Go LOGFILE_LAST_PART_BYTES bytes back from EOF
-                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to go back " + to_string(std::min((long)LOGFILE_LAST_PART_BYTES, pos)) + " bytes within the file!");
-                fclose(pFile);
-                return ESP_FAIL;
-            }
-        }
-
-        /* Find end of line */
-        while (1)
-        {
-            if (fgetc(pFile) == '\n')
-            {
-                break;
-            }
-        }
-    }
-
-    /* Retrieve the pointer to scratch buffer for temporary storage */
-    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
-    size_t chunksize;
-    do
-    {
-        /* Read file in chunks into the scratch buffer */
-        chunksize = fread(chunk, 1, SERVER_FILER_SCRATCH_BUFSIZE, pFile);
-
-        /* Send the buffer contents as HTTP response chunk */
-        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
-        {
-            fclose(pFile);
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File sending failed!");
-            httpd_resp_sendstr_chunk(req, NULL);
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
-            return ESP_FAIL;
-        }
-    } while (chunksize != 0);
-
-    fclose(pFile);
-    ESP_LOGI(TAG, "File sending complete");
-
-    /* Respond with an empty chunk to signal HTTP response completion */
-    httpd_resp_send_chunk(req, NULL, 0);
-    return ESP_OK;
-}
-
-static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file)
-{
-    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "log_get_last_part_handler");
-    ESP_LOGI(TAG, "uri: %s", req->uri);
-
-    const char *filename = "";
-    std::string currentfilename = LogFile.GetCurrentFileName();
-
-    ESP_LOGD(TAG, "uri: %s, filename: %s, filepath: %s", req->uri, filename, currentfilename.c_str());
-
-    // Since the log file is still could open for writing, we need to close it first
-    LogFile.CloseLogFileAppendHandle();
-
-    FILE *pFile = fopen(currentfilename.c_str(), "r");
-    if (!pFile)
-    {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + currentfilename + "!");
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
-    }
-
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-    set_content_type_from_file(req, filename);
-
-    if (!send_full_file)
-    {
-        // Send only last part of file
-        ESP_LOGD(TAG, "Sending last %d bytes of the actual logfile!", LOGFILE_LAST_PART_BYTES);
-
-        /* Adapted from https://www.geeksforgeeks.org/implement-your-own-tail-read-last-n-lines-of-a-huge-file/ */
-        if (fseek(pFile, 0, SEEK_END))
-        {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to get to end of file!");
-            fclose(pFile);
-            return ESP_FAIL;
-        }
-        else
-        {
-            long pos = ftell(pFile); // Number of bytes in the file
-            ESP_LOGI(TAG, "File contains %ld bytes", pos);
-
-            if (fseek(pFile, pos - std::min((long)LOGFILE_LAST_PART_BYTES, pos), SEEK_SET))
-            {
-                // Go LOGFILE_LAST_PART_BYTES bytes back from EOF
-                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to go back " + to_string(std::min((long)LOGFILE_LAST_PART_BYTES, pos)) + " bytes within the file!");
-                fclose(pFile);
-                return ESP_FAIL;
-            }
-        }
-
-        /* Find end of line */
-        while (1)
-        {
-            if (fgetc(pFile) == '\n')
-            {
-                break;
-            }
-        }
-    }
-
-    /* Retrieve the pointer to scratch buffer for temporary storage */
-    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
-    size_t chunksize;
-    do
-    {
-        /* Read file in chunks into the scratch buffer */
-        chunksize = fread(chunk, 1, SERVER_FILER_SCRATCH_BUFSIZE, pFile);
-
-        /* Send the buffer contents as HTTP response chunk */
-        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
-        {
-            fclose(pFile);
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File sending failed!");
-            httpd_resp_sendstr_chunk(req, NULL);
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
-            return ESP_FAIL;
-        }
-    } while (chunksize != 0);
-
-    fclose(pFile);
-    ESP_LOGD(TAG, "File sending complete");
-
-    /* Respond with an empty chunk to signal HTTP response completion */
-    httpd_resp_send_chunk(req, NULL, 0);
-    return ESP_OK;
+    return httpd_resp_sendstr_chunk(req, NULL);
 }
 
 /* Handler to download a file kept on the server */
@@ -520,8 +621,7 @@ static esp_err_t download_get_handler(httpd_req_t *req)
     if (!filename)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Filename is too long");
-        httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
     }
 
     /* If name has trailing '/', respond with directory contents */
@@ -556,17 +656,17 @@ static esp_err_t download_get_handler(httpd_req_t *req)
         // wlan.ini soll nicht angezeigt werden!
         /* If file not present on SPIFFS check if URI corresponds to one of the hardcoded paths */
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to stat file: " + std::string(filepath) + "!");
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
     }
 
     FILE *pFile = fopen(filepath, "r");
     if (!pFile)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + std::string(filepath) + "!");
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
@@ -576,6 +676,7 @@ static esp_err_t download_get_handler(httpd_req_t *req)
     /* Retrieve the pointer to scratch buffer for temporary storage */
     char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
     size_t chunksize;
+
     do
     {
         /* Read file in chunks into the scratch buffer */
@@ -587,14 +688,16 @@ static esp_err_t download_get_handler(httpd_req_t *req)
         if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
         {
             fclose(pFile);
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File sending failed!");
+            flowctrl.sd_write_accesses--;
+
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File sending failed: " + std::string(filepath) + "!");
             httpd_resp_sendstr_chunk(req, NULL);
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file!");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file!");
         }
     } while (chunksize != 0);
 
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
     ESP_LOGD(TAG, "File successfully sent");
 
     return ESP_OK;
@@ -616,59 +719,54 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
     const char *filename = get_path_from_uri(filepath, ((struct file_server_data *)req->user_ctx)->base_path, req->uri + sizeof("/upload") - 1, sizeof(filepath));
     if (!filename)
     {
-        httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
     }
 
     /* Filename cannot have a trailing '/' */
     if (filename[strlen(filename) - 1] == '/')
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Invalid filename: " + string(filename));
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid filename");
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid filename");
     }
 
     if (stat(filepath, &file_stat) == 0)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File already exists: " + string(filepath));
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "File already exists");
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "File already exists");
     }
 
     /* File cannot be larger than a limit */
     if (req->content_len > MAX_FILE_SIZE)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File too large: " + to_string(req->content_len) + " bytes");
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "File size must be less than " MAX_FILE_SIZE_STR "!");
-        /* Return failure to close underlying connection else the
-         * incoming file content will keep the socket busy */
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "File size must be less than " MAX_FILE_SIZE_STR "!");
     }
 
     FILE *pFile = fopen(filepath, "w");
     if (!pFile)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to create file: " + string(filepath));
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to create file");
-        return ESP_FAIL;
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to create file");
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
 
     ESP_LOGI(TAG, "Receiving file: %s...", filename);
 
-    /* Retrieve the pointer to scratch buffer for temporary storage */
-    char *buf = ((struct file_server_data *)req->user_ctx)->scratch;
-    int received;
-
     /* Content length of the request gives the size of the file being uploaded */
     int remaining = req->content_len;
+
+    /* Retrieve the pointer to scratch buffer for temporary storage */
+    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
+    size_t chunksize;
 
     while (remaining > 0)
     {
         ESP_LOGI(TAG, "Remaining size: %d", remaining);
         /* Receive the file part by part into a buffer */
-        if ((received = httpd_req_recv(req, buf, MIN(remaining, SERVER_FILER_SCRATCH_BUFSIZE))) <= 0)
+        if ((chunksize = httpd_req_recv(req, chunk, MIN(remaining, SERVER_FILER_SCRATCH_BUFSIZE))) <= 0)
         {
-            if (received == HTTPD_SOCK_ERR_TIMEOUT)
+            if (chunksize == HTTPD_SOCK_ERR_TIMEOUT)
             {
                 /* Retry if timeout occurred */
                 continue;
@@ -677,34 +775,36 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
             /* In case of unrecoverable error, close and delete the unfinished file*/
             fclose(pFile);
             unlink(filepath);
+            flowctrl.sd_write_accesses--;
 
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File reception failed!");
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to receive file");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to receive file");
         }
 
         /* Write buffer content to file on storage */
-        if (received && (received != fwrite(buf, 1, received, pFile)))
+        if (chunksize && (chunksize != fwrite(chunk, 1, chunksize, pFile)))
         {
             /* Couldn't write everything to file! Storage may be full? */
             fclose(pFile);
             unlink(filepath);
+            flowctrl.sd_write_accesses--;
 
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File write failed!");
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to write file to storage");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to write file to storage");
         }
 
         /* Keep track of remaining size of the file left to be uploaded */
-        remaining -= received;
+        remaining -= chunksize;
     }
 
     /* Close file upon upload completion */
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
+
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "File saved: " + string(filename));
     ESP_LOGI(TAG, "File reception completed");
 
-    string s = req->uri;
+    std::string s = req->uri;
     if (isInString(s, "?md5"))
     {
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Calculate and return MD5 sum...");
@@ -713,9 +813,10 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
         if (!pFile)
         {
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to open file for reading: " + string(filepath));
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to open file for reading");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to open file for reading");
         }
+        flowctrl.sd_write_accesses++;
+        setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
 
         uint8_t result[16];
         string md5hex = "";
@@ -724,6 +825,7 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
 
         md5File(pFile, result);
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
 
         for (int i = 0; i < sizeof(result); i++)
         {
@@ -735,7 +837,7 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
         response.append("\"" + md5hex + "\"");
         response.append("}");
 
-        httpd_resp_sendstr(req, response.c_str());
+        return httpd_resp_sendstr(req, response.c_str());
     }
     else
     {
@@ -747,7 +849,9 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
         {
             zw = directory.find("/", found + 1);
             if (zw != std::string::npos)
+            {
                 found = zw;
+            }
         }
 
         int start_fn = strlen(((struct file_server_data *)req->user_ctx)->base_path);
@@ -776,10 +880,8 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
         }
 
         httpd_resp_set_hdr(req, "Location", directory.c_str());
-        httpd_resp_sendstr(req, "File uploaded successfully");
+        return httpd_resp_sendstr(req, "File uploaded successfully");
     }
-
-    return ESP_OK;
 }
 
 /* Handler to delete a file from the server */
@@ -816,8 +918,7 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
         const char *filename = get_path_from_uri(filepath, ((struct file_server_data *)req->user_ctx)->base_path, req->uri + sizeof("/delete") - 1, sizeof(filepath));
         if (!filename)
         {
-            httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_414_URI_TOO_LONG, "Filename too long");
         }
         zw = std::string(filename);
         zw = zw.substr(0, zw.length() - 1);
@@ -835,23 +936,20 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
         const char *filename = get_path_from_uri(filepath, ((struct file_server_data *)req->user_ctx)->base_path, req->uri + sizeof("/delete") - 1, sizeof(filepath));
         if (!filename)
         {
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Filename too long");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Filename too long");
         }
 
         /* Filename cannot have a trailing '/' */
         if (filename[strlen(filename) - 1] == '/')
         {
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Invalid filename: " + string(filename));
-            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid filename");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid filename");
         }
 
         if (strcmp(filename, "wlan.ini") == 0)
         {
             LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to delete protected file : " + string(filename));
-            httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not allowed to delete wlan.ini");
-            return ESP_FAIL;
+            return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not allowed to delete wlan.ini");
         }
 
         if (stat(filepath, &file_stat) == -1)
@@ -873,7 +971,9 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
         {
             zw = directory.find("/", found + 1);
             if (zw != std::string::npos)
+            {
                 found = zw;
+            }
         }
 
         int start_fn = strlen(((struct file_server_data *)req->user_ctx)->base_path);
@@ -906,24 +1006,24 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
     }
 
     httpd_resp_set_hdr(req, "Location", directory.c_str());
-    httpd_resp_sendstr(req, "File successfully deleted");
-    return ESP_OK;
+    return httpd_resp_sendstr(req, "File successfully deleted");
 }
 
 void delete_all_in_directory(std::string _directory)
 {
-    struct dirent *entry;
-    DIR *dir = opendir(_directory.c_str());
-    std::string filename;
-
-    if (!dir)
+    DIR *pDir = opendir(_directory.c_str());
+    if (!pDir)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to stat dir: " + _directory);
         return;
     }
+    flowctrl.sd_write_accesses++;
+
+    struct dirent *entry;
+    std::string filename;
 
     /* Iterate over all files / folders and fetch their names and sizes */
-    while ((entry = readdir(dir)) != NULL)
+    while ((entry = readdir(pDir)) != NULL)
     {
         if (!(entry->d_type == DT_DIR))
         {
@@ -934,223 +1034,11 @@ void delete_all_in_directory(std::string _directory)
                 LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Deleting file: " + filename);
                 unlink(filename.c_str());
             }
-        };
-    }
-    closedir(dir);
-}
-
-std::string unzip_new(std::string _in_zip_file, std::string _html_tmp, std::string _html_final, std::string _target_bin, std::string _main, bool _initial_setup)
-{
-    int i, sort_iter;
-    mz_bool status;
-    size_t uncomp_size;
-    mz_zip_archive zip_archive;
-    void *p;
-    char archive_filename[64];
-    std::string zw, ret = "";
-    std::string directory = "";
-
-    ESP_LOGD(TAG, "miniz.c version: %s", MZ_VERSION);
-    ESP_LOGD(TAG, "Zipfile: %s", _in_zip_file.c_str());
-
-    // Now try to open the archive.
-    memset(&zip_archive, 0, sizeof(zip_archive));
-    status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), 0);
-    if (!status)
-    {
-        ESP_LOGD(TAG, "mz_zip_reader_init_file() failed!");
-        return ret;
-    }
-
-    // Get and print information about each file in the archive.
-    int numberoffiles = (int)mz_zip_reader_get_num_files(&zip_archive);
-    LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Files to be extracted: " + to_string(numberoffiles));
-
-    sort_iter = 0;
-    {
-        memset(&zip_archive, 0, sizeof(zip_archive));
-        status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), sort_iter ? MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY : 0);
-        if (!status)
-        {
-            ESP_LOGD(TAG, "mz_zip_reader_init_file() failed!");
-            return ret;
         }
-
-        for (i = 0; i < numberoffiles; i++)
-        {
-            mz_zip_archive_file_stat file_stat;
-            mz_zip_reader_file_stat(&zip_archive, i, &file_stat);
-            sprintf(archive_filename, file_stat.m_filename);
-
-            if (!file_stat.m_is_directory)
-            {
-                // Try to extract all the files to the heap.
-                p = mz_zip_reader_extract_file_to_heap(&zip_archive, archive_filename, &uncomp_size, 0);
-                if (!p)
-                {
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_extract_file_to_heap() failed on file " + string(archive_filename));
-                    mz_zip_reader_end(&zip_archive);
-                    return ret;
-                }
-
-                // Save to File.
-                zw = std::string(archive_filename);
-                ESP_LOGD(TAG, "Rohfilename: %s", zw.c_str());
-
-                if (toUpper(zw) == "FIRMWARE.BIN")
-                {
-                    zw = _target_bin + zw;
-                    ret = zw;
-                }
-                else
-                {
-                    std::string _dir = getDirectory(zw);
-                    if ((_dir == "config-initial") && !_initial_setup)
-                    {
-                        continue;
-                    }
-                    else
-                    {
-                        _dir = "config";
-                        std::string _s1 = "config-initial";
-                        FindReplace(zw, _s1, _dir);
-                    }
-
-                    if (_dir.length() > 0)
-                    {
-                        zw = _main + zw;
-                    }
-                    else
-                    {
-                        zw = _html_tmp + zw;
-                    }
-                }
-
-                // files in the html folder shall be redirected to the temporary html folder
-                if (zw.find(_html_final) == 0)
-                {
-                    FindReplace(zw, _html_final, _html_tmp);
-                }
-
-                string filename_zw = zw + SUFFIX_ZW;
-
-                ESP_LOGI(TAG, "File to extract: %s, Temp. Filename: %s", zw.c_str(), filename_zw.c_str());
-
-                std::string folder = filename_zw.substr(0, filename_zw.find_last_of('/'));
-                MakeDir(folder);
-
-                // extrahieren in zwischendatei
-                DeleteFile(filename_zw);
-
-                FILE *fpTargetFile = fopen(filename_zw.c_str(), "wb");
-                uint writtenbytes = fwrite(p, 1, (uint)uncomp_size, fpTargetFile);
-                fclose(fpTargetFile);
-
-                bool isokay = true;
-
-                if (writtenbytes == (uint)uncomp_size)
-                {
-                    isokay = true;
-                }
-                else
-                {
-                    isokay = false;
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in writting extracted file (function fwrite) extracted file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
-                }
-
-                DeleteFile(zw);
-                if (!isokay)
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in fwrite \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
-                isokay = isokay && RenameFile(filename_zw, zw);
-                if (!isokay)
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in Rename \"" + filename_zw + "\" to \"" + zw);
-
-                if (isokay)
-                    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Successfully extracted file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
-                else
-                {
-                    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in extracting file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
-                    ret = "ERROR";
-                }
-                mz_free(p);
-            }
-        }
-
-        // Close the archive, freeing any resources it was using
-        mz_zip_reader_end(&zip_archive);
     }
 
-    ESP_LOGD(TAG, "Success.");
-    return ret;
-}
-
-void unzip(std::string _in_zip_file, std::string _target_directory)
-{
-    int i, sort_iter;
-    mz_bool status;
-    size_t uncomp_size;
-    mz_zip_archive zip_archive;
-    void *p;
-    char archive_filename[64];
-    std::string zw;
-
-    ESP_LOGD(TAG, "miniz.c version: %s", MZ_VERSION);
-    ESP_LOGD(TAG, "Zipfile: %s", _in_zip_file.c_str());
-    ESP_LOGD(TAG, "Target Dir: %s", _target_directory.c_str());
-
-    // Now try to open the archive.
-    memset(&zip_archive, 0, sizeof(zip_archive));
-    status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), 0);
-    if (!status)
-    {
-        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_init_file() failed!");
-        return;
-    }
-
-    // Get and print information about each file in the archive.
-    int numberoffiles = (int)mz_zip_reader_get_num_files(&zip_archive);
-    for (sort_iter = 0; sort_iter < 2; sort_iter++)
-    {
-        memset(&zip_archive, 0, sizeof(zip_archive));
-        status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), sort_iter ? MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY : 0);
-        if (!status)
-        {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_init_file() failed!");
-            return;
-        }
-
-        for (i = 0; i < numberoffiles; i++)
-        {
-            mz_zip_archive_file_stat file_stat;
-            mz_zip_reader_file_stat(&zip_archive, i, &file_stat);
-            sprintf(archive_filename, file_stat.m_filename);
-
-            // Try to extract all the files to the heap.
-            p = mz_zip_reader_extract_file_to_heap(&zip_archive, archive_filename, &uncomp_size, 0);
-            if (!p)
-            {
-                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_extract_file_to_heap() failed!");
-                mz_zip_reader_end(&zip_archive);
-                return;
-            }
-
-            // Save to File.
-            zw = std::string(archive_filename);
-            zw = _target_directory + zw;
-            ESP_LOGD(TAG, "File to extract: %s", zw.c_str());
-            FILE *fpTargetFile = fopen(zw.c_str(), "wb");
-            fwrite(p, 1, (uint)uncomp_size, fpTargetFile);
-            fclose(fpTargetFile);
-
-            ESP_LOGD(TAG, "Successfully extracted file \"%s\", size %u", archive_filename, (uint)uncomp_size);
-            mz_free(p);
-        }
-
-        // Close the archive, freeing any resources it was using
-        mz_zip_reader_end(&zip_archive);
-    }
-
-    ESP_LOGD(TAG, "Success.");
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
 }
 
 void register_server_file_uri(httpd_handle_t server, const char *base_path)
@@ -1160,6 +1048,7 @@ void register_server_file_uri(httpd_handle_t server, const char *base_path)
     /* Validate file storage base path */
     if (!base_path)
     {
+        base_path = MOUNT_POINT;
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "File server base_path not set");
     }
 
@@ -1177,60 +1066,62 @@ void register_server_file_uri(httpd_handle_t server, const char *base_path)
     strlcpy(server_data->base_path, base_path, sizeof(server_data->base_path));
 
     httpd_uri_t file_download = {
-        .uri = "/fileserver*", // Match all URIs of type /path/to/file
+        .uri = "/fileserver*",
         .method = HTTP_GET,
         .handler = APPLY_BASIC_AUTH_FILTER(download_get_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data, // Pass server data as context
     };
     httpd_register_uri_handler(server, &file_download);
 
     httpd_uri_t file_datafileact = {
-        .uri = "/datafileact", // Match all URIs of type /path/to/file
+        .uri = "/datafileact",
         .method = HTTP_GET,
         .handler = APPLY_BASIC_AUTH_FILTER(datafileact_get_full_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data, // Pass server data as context
     };
     httpd_register_uri_handler(server, &file_datafileact);
 
     httpd_uri_t file_datafile_last_part_handle = {
-        .uri = "/data", // Match all URIs of type /path/to/file
+        .uri = "/data",
         .method = HTTP_GET,
         .handler = APPLY_BASIC_AUTH_FILTER(datafileact_get_last_part_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &file_datafile_last_part_handle);
 
     httpd_uri_t file_logfileact = {
-        .uri = "/logfileact", // Match all URIs of type /path/to/file
+        .uri = "/logfileact",
         .method = HTTP_GET,
         .handler = APPLY_BASIC_AUTH_FILTER(logfileact_get_full_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &file_logfileact);
 
     httpd_uri_t file_logfile_last_part_handle = {
-        .uri = "/log", // Match all URIs of type /path/to/file
+        .uri = "/log",
         .method = HTTP_GET,
         .handler = APPLY_BASIC_AUTH_FILTER(logfileact_get_last_part_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &file_logfile_last_part_handle);
 
     /* URI handler for uploading files to server */
     httpd_uri_t file_upload = {
-        .uri = "/upload/*", // Match all URIs of type /upload/path/to/file
+        .uri = "/upload/*",
         .method = HTTP_POST,
         .handler = APPLY_BASIC_AUTH_FILTER(upload_post_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &file_upload);
 
     /* URI handler for deleting files from server */
     httpd_uri_t file_delete = {
-        .uri = "/delete/*", // Match all URIs of type /delete/path/to/file
+        .uri = "/delete/*",
         .method = HTTP_POST,
         .handler = APPLY_BASIC_AUTH_FILTER(delete_post_handler),
-        .user_ctx = server_data // Pass server data as context
+        .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &file_delete);
+
+    /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */
 }

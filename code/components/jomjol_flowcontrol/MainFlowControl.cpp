@@ -72,14 +72,13 @@ void CheckIsPlannedReboot(void)
     {
         // LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Initial boot or not a planned reboot");
         isPlannedReboot = false;
+        return;
     }
-    else
-    {
-        fclose(pFile);
-        LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Planned reboot");
-        DeleteFile("/sdcard/reboot.txt"); // Prevent Boot Loop!!!
-        isPlannedReboot = true;
-    }
+
+    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Planned reboot");
+    fclose(pFile);
+    DeleteFile("/sdcard/reboot.txt"); // Prevent Boot Loop!!!
+    isPlannedReboot = true;
 }
 
 bool getIsPlannedReboot(void)
@@ -92,9 +91,9 @@ int getCountFlowRounds(void)
     return countRounds;
 }
 
-esp_err_t GetJPG(std::string _filename, httpd_req_t *req)
+esp_err_t GetJPG(httpd_req_t *req, std::string _filename)
 {
-    return flowctrl.GetJPGStream(_filename, req);
+    return flowctrl.GetJPGStream(req, _filename);
 }
 
 esp_err_t GetRawJPG(httpd_req_t *req)
@@ -109,30 +108,16 @@ bool isSetupModusActive(void)
 
 void DeleteMainFlowTask(void)
 {
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGD(TAG, "DeleteMainFlowTask: xHandletask_autodoFlow: %ld", (long)xHandletask_autodoFlow);
-#endif
-
     if (xHandletask_autodoFlow != NULL)
     {
         vTaskDelete(xHandletask_autodoFlow);
         xHandletask_autodoFlow = NULL;
     }
-
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGD(TAG, "Killed: xHandletask_autodoFlow");
-#endif
 }
 
 void doInit(void)
 {
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGD(TAG, "Start flowctrl.InitFlow(config);");
-#endif
     flowctrl.InitFlow(CONFIG_FILE);
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGD(TAG, "Finished flowctrl.InitFlow(config);");
-#endif
 
     /* GPIO handler has to be initialized before MQTT init to ensure proper topic subscription */
     gpio_handler_init();
@@ -144,26 +129,17 @@ void doInit(void)
 
 bool doflow(void)
 {
-    std::string zw_time = getCurrentTimeString(LOGFILE_TIME_FORMAT);
-    ESP_LOGD(TAG, "doflow - start %s", zw_time.c_str());
-    flowisrunning = true;
-    flowctrl.doFlow(zw_time);
-    flowisrunning = false;
+    std::string temp_time = getCurrentTimeString(LOGFILE_TIME_FORMAT);
 
-#ifdef DEBUG_DETAIL_ON
-    ESP_LOGD(TAG, "doflow - end %s", zw_time.c_str());
-#endif
+    flowisrunning = true;
+    flowctrl.doFlow(temp_time);
+    flowisrunning = false;
 
     return true;
 }
 
 esp_err_t handler_get_heap(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_get_heap - Start");
-    ESP_LOGD(TAG, "handler_get_heap uri: %s", req->uri);
-#endif
-
     std::string zw = "Heap info:<br>" + getESPHeapInfo();
 
 #ifdef TASK_ANALYSIS_ON
@@ -188,37 +164,18 @@ esp_err_t handler_get_heap(httpd_req_t *req)
     {
         return send_response(req, NULL);
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_get_heap - Done");
-#endif
 }
 
 esp_err_t handler_init(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_init - Start");
-    ESP_LOGD(TAG, "handler_doinit uri: %s", req->uri);
-#endif
-
     send_response(req, "Init started<br>");
-
     doInit();
-
-    return httpd_resp_send(req, "Init done<br>", HTTPD_RESP_USE_STRLEN);
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_init - Done");
-#endif
+    httpd_resp_send(req, "Init done<br>", HTTPD_RESP_USE_STRLEN);
+    return ESP_OK;
 }
 
 esp_err_t handler_stream(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_stream - Start");
-    ESP_LOGD(TAG, "handler_stream uri: %s", req->uri);
-#endif
-
     char _query[50];
     char _value[10];
     bool flashlightOn = false;
@@ -227,9 +184,6 @@ esp_err_t handler_stream(httpd_req_t *req)
     {
         if (httpd_query_key_value(_query, "flashlight", _value, 10) == ESP_OK)
         {
-#ifdef DEBUG_DETAIL_ON
-            ESP_LOGD(TAG, "flashlight is found%s", _value);
-#endif
             if (strlen(_value) > 0)
             {
                 flashlightOn = true;
@@ -238,20 +192,10 @@ esp_err_t handler_stream(httpd_req_t *req)
     }
 
     return Camera.capture_to_stream(req, flashlightOn);
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_stream - Done");
-#endif
 }
 
 esp_err_t handler_flow_start(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_flow_start - Start");
-#endif
-
-    ESP_LOGD(TAG, "handler_flow_start uri: %s", req->uri);
-
     if (autostartIsEnabled)
     {
         xTaskAbortDelay(xHandletask_autodoFlow); // Delay will be aborted if task is in blocked (waiting) state. If task is already running, no action
@@ -263,19 +207,11 @@ esp_err_t handler_flow_start(httpd_req_t *req)
         LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Flow start triggered by REST API, but flow is not active!");
         return send_response_err(req, "Flow start triggered by REST API, but flow is not active");
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_flow_start - Done");
-#endif
 }
 
 #ifdef ENABLE_MQTT
 esp_err_t MQTTCtrlFlowStart(std::string _topic)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("MQTTCtrlFlowStart - Start");
-#endif
-
     ESP_LOGD(TAG, "MQTTCtrlFlowStart: topic %s", _topic.c_str());
 
     if (autostartIsEnabled)
@@ -288,20 +224,12 @@ esp_err_t MQTTCtrlFlowStart(std::string _topic)
         LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Flow start triggered by MQTT topic " + _topic + ", but flow is not active!");
     }
 
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("MQTTCtrlFlowStart - Done");
-#endif
-
     return ESP_OK;
 }
 #endif // ENABLE_MQTT
 
 esp_err_t handler_json(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_json - Start");
-#endif
-
     ESP_LOGD(TAG, "handler_JSON uri: %s", req->uri);
 
     if (bTaskAutoFlowCreated)
@@ -309,10 +237,10 @@ esp_err_t handler_json(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
         httpd_resp_set_type(req, "application/json");
 
-        std::string zw = flowctrl.getJSON();
-        if (zw.length() > 0)
+        std::string temp_json = flowctrl.getJSON();
+        if (temp_json.length() > 0)
         {
-            return httpd_resp_send(req, zw.c_str(), zw.length());
+            return httpd_resp_send(req, temp_json.c_str(), temp_json.length());
         }
         else
         {
@@ -324,10 +252,6 @@ esp_err_t handler_json(httpd_req_t *req)
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Flow not (yet) started: REST API /json not yet available!");
         return ESP_ERR_NOT_FOUND;
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_JSON - Done");
-#endif
 }
 
 /**
@@ -348,12 +272,6 @@ esp_err_t handler_json(httpd_req_t *req)
  */
 esp_err_t handler_openmetrics(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_openmetrics - Start");
-#endif
-
-    ESP_LOGD(TAG, "handler_openmetrics uri: %s", req->uri);
-
     if (bTaskAutoFlowCreated)
     {
         httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
@@ -389,10 +307,6 @@ esp_err_t handler_openmetrics(httpd_req_t *req)
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Flow not (yet) started: REST API /metrics not yet available!");
         return ESP_ERR_NOT_FOUND;
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_openmetrics - Done");
-#endif
 }
 
 esp_err_t handler_value(httpd_req_t *req)
@@ -1232,46 +1146,23 @@ esp_err_t handler_editflow(httpd_req_t *req)
 
 esp_err_t handler_statusflow(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_statusflow - Start");
-#endif
-
     if (bTaskAutoFlowCreated)
     {
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "handler_statusflow: %s", req->uri);
-#endif
         return send_response(req, flowctrl.getActStatusWithTime()->c_str());
     }
     else
     {
         return send_response(req, "Flow task not yet created");
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_statusflow - Done");
-#endif
 }
 
 esp_err_t handler_cputemp(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_cputemp - Start");
-#endif
-
     return send_response(req, std::to_string((int)read_tempsensor()).c_str());
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_cputemp - End");
-#endif
 }
 
 esp_err_t handler_rssi(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_rssi - Start");
-#endif
-
     if (getWIFIisConnected())
     {
         return send_response(req, std::to_string(get_WIFI_RSSI()).c_str());
@@ -1280,48 +1171,21 @@ esp_err_t handler_rssi(httpd_req_t *req)
     {
         return send_response_err(req, "WIFI not (yet) connected: REST API /rssi not available!");
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_rssi - End");
-#endif
 }
 
 esp_err_t handler_current_date(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_uptime - Start");
-#endif
-
     send_response(req, getCurrentTimeString("%Y-%m-%d %H:%M:%S").c_str());
-
-    /* Respond with an empty chunk to signal HTTP response completion */
     return httpd_resp_sendstr_chunk(req, NULL);
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_uptime - End");
-#endif
 }
 
 esp_err_t handler_uptime(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_uptime - Start");
-#endif
-
     return send_response(req, getFormatedUptime(false).c_str());
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_uptime - End");
-#endif
 }
 
 esp_err_t handler_prevalue(httpd_req_t *req)
 {
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_prevalue - Start");
-    ESP_LOGD(TAG, "handler_prevalue: %s", req->uri);
-#endif
-
     // Default usage message when handler gets called without any parameter
     const std::string RESTUsageInfo =
         "00: Handler usage:<br>"
@@ -1340,10 +1204,6 @@ esp_err_t handler_prevalue(httpd_req_t *req)
 
     if (httpd_req_get_url_query_str(req, _query, 100) == ESP_OK)
     {
-#ifdef DEBUG_DETAIL_ON
-        ESP_LOGD(TAG, "Query: %s", _query);
-#endif
-
         if (httpd_query_key_value(_query, "numbers", _numbersname, 50) != ESP_OK)
         {
             // If request is incomplete
@@ -1354,9 +1214,7 @@ esp_err_t handler_prevalue(httpd_req_t *req)
 
         if (httpd_query_key_value(_query, "value", _value, 20) == ESP_OK)
         {
-#ifdef DEBUG_DETAIL_ON
             ESP_LOGD(TAG, "Value: %s", _value);
-#endif
         }
     }
     else
@@ -1396,10 +1254,6 @@ esp_err_t handler_prevalue(httpd_req_t *req)
             return send_response_err(req, sReturnMessage.c_str());
         }
     }
-
-#ifdef DEBUG_DETAIL_ON
-    LogFile.WriteHeapInfo("handler_prevalue - End");
-#endif
 
     return send_response(req, sReturnMessage.c_str());
 }
@@ -1442,27 +1296,21 @@ void task_autodoFlow(void *pvParameter)
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "----------------------------------------------------------------"); // Clear separation between runs
         time_t roundStartTime = getUpTime();
 
-        std::string _zw = "Round #" + std::to_string(++countRounds) + " started";
-        LogFile.WriteToFile(ESP_LOG_INFO, TAG, _zw);
+        std::string temp_string = "Round #" + std::to_string(++countRounds) + " started";
+        LogFile.WriteToFile(ESP_LOG_INFO, TAG, temp_string);
 
         fr_start = esp_timer_get_time();
 
         if (flowisrunning)
         {
-#ifdef DEBUG_DETAIL_ON
             ESP_LOGD(TAG, "Autoflow: doFlow is already running!");
-#endif
         }
         else
         {
-#ifdef DEBUG_DETAIL_ON
             ESP_LOGD(TAG, "Autoflow: doFlow is started");
-#endif
             flowisrunning = true;
             doflow();
-#ifdef DEBUG_DETAIL_ON
             ESP_LOGD(TAG, "Remove older log files");
-#endif
             LogFile.RemoveOldLogFile();
             LogFile.RemoveOldDataLog();
         }
@@ -1475,6 +1323,8 @@ void task_autodoFlow(void *pvParameter)
 
         // WIFI Signal Strength (RSSI) -> Logfile
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "WIFI Signal (RSSI): " + std::to_string(get_WIFI_RSSI()) + "dBm");
+
+        heap_fragmentation_check(TAG);
 
         // Check if time is synchronized (if NTP is configured)
         if (getUseNtp() && !getTimeIsSet())
@@ -1542,18 +1392,12 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
 
     camuri.uri = "/doinit";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_init);
-    camuri.user_ctx = (void *)"Light On";
-    httpd_register_uri_handler(server, &camuri);
-
-    // Legacy API => New: "/setPreValue"
-    camuri.uri = "/setPreValue.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_prevalue);
-    camuri.user_ctx = (void *)"Prevalue";
+    camuri.user_ctx = (void *)"Init";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/setPreValue";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_prevalue);
-    camuri.user_ctx = (void *)"Prevalue";
+    camuri.user_ctx = (void *)"PreValue";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/flow_start";
@@ -1561,57 +1405,34 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
     camuri.user_ctx = (void *)"Flow Start";
     httpd_register_uri_handler(server, &camuri);
 
-    camuri.uri = "/statusflow.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_statusflow);
-    camuri.user_ctx = (void *)"Light Off";
-    httpd_register_uri_handler(server, &camuri);
-
     camuri.uri = "/statusflow";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_statusflow);
-    camuri.user_ctx = (void *)"Light Off";
-    httpd_register_uri_handler(server, &camuri);
-
-    // Legacy API => New: "/cpu_temperature"
-    camuri.uri = "/cputemp.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_cputemp);
-    camuri.user_ctx = (void *)"Light Off";
+    camuri.user_ctx = (void *)"Flow Status";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/cpu_temperature";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_cputemp);
-    camuri.user_ctx = (void *)"Light Off";
-    httpd_register_uri_handler(server, &camuri);
-
-    // Legacy API => New: "/rssi"
-    camuri.uri = "/rssi.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_rssi);
-    camuri.user_ctx = (void *)"Light Off";
+    camuri.user_ctx = (void *)"CPU Temp.";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/rssi";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_rssi);
-    camuri.user_ctx = (void *)"Light Off";
+    camuri.user_ctx = (void *)"RSSI";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/date";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_current_date);
-    camuri.user_ctx = (void *)"Light Off";
+    camuri.user_ctx = (void *)"Date";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/uptime";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_uptime);
-    camuri.user_ctx = (void *)"Light Off";
+    camuri.user_ctx = (void *)"Uptime";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/editflow";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_editflow);
-    camuri.user_ctx = (void *)"EditFlow";
-    httpd_register_uri_handler(server, &camuri);
-
-    // Legacy API => New: "/value"
-    camuri.uri = "/value.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_value);
-    camuri.user_ctx = (void *)"Value";
+    camuri.user_ctx = (void *)"Edit Flow";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/value";
@@ -1619,15 +1440,9 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
     camuri.user_ctx = (void *)"Value";
     httpd_register_uri_handler(server, &camuri);
 
-    // Legacy API => New: "/value"
-    camuri.uri = "/wasserzaehler.html";
-    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_value);
-    camuri.user_ctx = (void *)"Wasserzaehler";
-    httpd_register_uri_handler(server, &camuri);
-
     camuri.uri = "/json";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_json);
-    camuri.user_ctx = (void *)"JSON";
+    camuri.user_ctx = (void *)"Json";
     httpd_register_uri_handler(server, &camuri);
 
     camuri.uri = "/heap";
@@ -1637,13 +1452,13 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
 
     camuri.uri = "/stream";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_stream);
-    camuri.user_ctx = (void *)"stream";
+    camuri.user_ctx = (void *)"Stream";
     httpd_register_uri_handler(server, &camuri);
 
     /** will handle metrics requests */
     camuri.uri = "/metrics";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_openmetrics);
-    camuri.user_ctx = (void *)"metrics";
+    camuri.user_ctx = (void *)"Metrics";
     httpd_register_uri_handler(server, &camuri);
 
     /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */

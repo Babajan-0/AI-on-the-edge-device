@@ -1,24 +1,34 @@
+#include "configFile.h"
+
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-
-#include "Helper.h"
-#include "configFile.h"
 #include <esp_log.h>
 
 #include "defines.h"
+#include "Helper.h"
+
+#include "MainFlowControl.h"
 
 static const char *TAG = "ConfigFile";
 
 ConfigFile::ConfigFile(std::string filePath)
 {
 	std::string config = FormatFileName(filePath);
+
 	pFile = fopen(config.c_str(), "r");
+	if (!pFile)
+	{
+		ESP_LOGE(TAG, "Cannot write file: %s", config.c_str());
+		return;
+	}
+	flowctrl.sd_write_accesses++;
 }
 
 ConfigFile::~ConfigFile()
 {
 	fclose(pFile);
+	flowctrl.sd_write_accesses--;
 }
 
 bool ConfigFile::isNewParagraph(std::string input)
@@ -36,7 +46,9 @@ bool ConfigFile::GetNextParagraph(std::string &aktparamgraph, bool &disabled, bo
 		;
 
 	if (isNewParagraph(aktparamgraph))
+	{
 		return true;
+	}
 	return false;
 }
 

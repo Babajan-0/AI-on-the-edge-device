@@ -44,11 +44,6 @@
 // #define HEAP_TRACING_MAIN_START
 // #define HEAP_TRACING_CLASS_FLOW_CNN_GENERAL_DO_ALING_AND_CUT
 
-/* Uncomment this to keep the logfile open for appending.
- * If commented out, the logfile gets opened/closed for each log measage (old behaviour) */
-// ClassLogFile
-// #define KEEP_LOGFILE_OPEN_FOR_APPENDING
-
 //****************************************
 
 // compiler optimization for esp-tflite-micro
@@ -77,6 +72,8 @@
 
 // server_file + Helper
 #define FILE_PATH_MAX (255) // Max length a file path can have on storage
+
+#define MOUNT_POINT "/sdcard"
 
 // server_file +(ota_page.html + upload_script.html)
 #define MAX_FILE_SIZE (8000 * 1024) // 8 MB Max size of an individual file. Make sure this value is same as that set in upload_script.html and ota_page.html!

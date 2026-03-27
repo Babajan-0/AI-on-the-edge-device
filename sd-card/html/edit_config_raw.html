@@ -34,9 +34,10 @@
 	}
 </style>
 
-<link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
-
 <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
+
+<link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
 <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
 </head>
@@ -57,17 +58,12 @@
 	<script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>
 
 	<script type="text/javascript">
-		var canvas = document.getElementById('canvas'),
-			domainname = getDomainname(); 
+	var canvas = document.getElementById('canvas'); 
 
-	function LoadConfigNeu() {
-        if (!loadConfig(domainname)) {
-			firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
-			return;
-        }
-
+	function LoadConfigNeu() {  
+		loadConfig(domainname); 	
 		document.getElementById("inputTextToSave").value = getConfig();
-	}
+		}
 
 	function saveTextAsFile()
 	{

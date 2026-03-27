@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" xml:lang="en"> 
 <head>
-<title>AI on the edge</title>
 <meta charset="UTF-8" />
+<title>AI on the edge</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
@@ -54,8 +54,11 @@ body, html {
     width: -moz-fit-content;
     width: fit-content;
 }
-
 </style>
+
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
+
 <script type="text/javascript">
     function resizeIframe(obj) {
         obj.style.height = obj.contentWindow.document.documentElement.scrollHeight + 20 + 'px';
@@ -95,7 +98,6 @@ body, html {
         </tr>
     </table>
 
-
     <div class="h_iframe_explain" id="h_iframe_explain">
         <iframe name="explaincontent" id ="explaincontent" src="" allowfullscreen></iframe>
     </div>
@@ -105,10 +107,7 @@ body, html {
         <iframe name="stream" id ="stream" src="" display="none" allowfullscreen></iframe>
     </div>
 
-
-<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script> 
 <script type="text/javascript">
-    var domainname = getDomainname();
     var aktstep = 0;
     var setupCompleted = false;
     document.getElementById('stream').style.display = "none";   // Make sure that stream iframe is always hidden
@@ -335,10 +334,7 @@ body, html {
 		xhttp.send();		
 	}
 
-
    LoadStep();
-
 </script>
-
 </body>
 </html>

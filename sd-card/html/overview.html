@@ -1,178 +1,337 @@
 <!DOCTYPE html>
-<html lang="en" xml:lang="en">
+<html lang="en" xml:lang="en"> 
 <head>
-    <meta charset="UTF-8">
-    <title>Overview</title>
+<meta charset="UTF-8" />
+<title>Overview</title>
 
-    <style>
-        .tg {
-            border-collapse: collapse;
-            border-spacing: 0;
-            width: 100%;
-            min-width: 600px;
-            height: 100%;
-            color: darkslategray;
-        }
+<style>
+.tg  {
+	border-collapse:collapse;
+	border-spacing:0;
+	width:100%;
+	min-width:600px;
+	height:100%;
+	color:darkslategray;
+	}
+	
+.tg th{
+	min-width:325px;
+	width:325px;
+	height:20px;
+	font-size:18px;
+	text-align:left;
+	font-weight:bold;
+	padding:5px 10px 5px 10px;
+	overflow:hidden;
+	word-break:normal;
+	background-color:lightgrey;
+	}
 
-        .tg th {
-            min-width: 325px;
-            width: 325px;
-            height: 20px;
-            font-size: 18px;
-            text-align: left;
-            font-weight: bold;
-            padding: 5px 10px;
-            overflow: hidden;
-            word-break: normal;
-            background-color: lightgrey;
-        }
+.tg td{
+	font-size:15px;
+	padding:5px 10px 5px 10px;
+	overflow:hidden;
+	word-break:normal;
+	}
 
-        .tg td {
-            font-size: 15px;
-            padding: 5px 10px;
-            overflow: hidden;
-            word-break: normal;
-        }
+.tg .tg-1{
+	font-size:15px;
+	vertical-align: top;
+	font-family:Arial, Helvetica, sans-serif !important;
+	}
 
-        .tg .tg-1 { font-size: 15px; vertical-align: top; font-family: Arial, Helvetica, sans-serif !important; }
-        .tg .tg-2 { height: 52px; font-size: 15px; padding: 3px 0 3px 10px; vertical-align: middle; font-family: Arial, Helvetica, sans-serif !important; }
-        .tg .tg-3 { height: 45px; font-size: 15px; padding: 3px 10px; vertical-align: middle; font-family: Arial, Helvetica, sans-serif !important; }
-        .tg .tg-4 { height: fit-content; font-size: 15px; padding: 5px 10px; vertical-align: text-top; font-family: Arial, Helvetica, sans-serif !important; }
-    </style>
+.tg .tg-2{
+	height:52px;
+	font-size:15px;
+	padding:3px 0px 3px 10px;
+	vertical-align:middle;
+	font-family:Arial, Helvetica, sans-serif !important;
+	}
 
-    <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH" defer></script>
-    <script type="text/javascript" src="common.js?v=$COMMIT_HASH" defer></script> 
-    <script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH" defer></script> 
-    <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH" defer></script>
+.tg .tg-3{
+	height:45px;
+	font-size:15px;
+	padding:3px 10px 3px 10px;
+	vertical-align:middle;
+	font-family:Arial, Helvetica, sans-serif !important;
+	}
+
+.tg .tg-4{
+	height:fit-content;
+	font-size:15px;
+	padding:5px 10px 5px 10px;
+	vertical-align:text-top;
+	font-family:Arial, Helvetica, sans-serif !important;
+	}
+</style>
+
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
 </head>
 
 <body style="font-family: arial">
-    <table class="tg">
-        <tr>
-            <th class="th">Value</th>
-            <td class="tg-1" rowspan="13">
-                <img id="img" style="padding-left:5px; padding-top:0; max-width:100%; width:100%; height:auto;" src="">
-            </td>
-        </tr>
-        <tr>
-            <td class="tg-2"><div id="value"></div></td>
-        </tr>
-        <tr><th class="th">Previous Value</th></tr>
-        <tr><td class="tg-2"><div id="prevalue"></div></td></tr>
-        <tr><th class="th">Raw Value</th></tr>
-        <tr><td class="tg-2"><div id="raw"></div></td></tr>
-        <tr><th class="th">Value Status</th></tr>
-        <tr><td class="tg-2"><div id="error"></div></td></tr>
-        <tr><th class="th">Process State</th></tr>
-        <tr><td class="tg-3"><div id="statusflow"></div></td></tr>
-        <tr><th class="th">System Info</th></tr>
-        <tr>
-            <td class="tg-4">
-                <div id="sntp_date"></div>
-                <div id="timestamp"></div>
-                <div id="cputemp"></div>
-                <div id="rssi"></div>
-                <div><span id="uptime"></span> <span id="round"></span></div>
-            </td>
-        </tr>
-    </table>
-<script type="text/javascript">
-    var domainname = getDomainname();
+	<table class="tg">
+		<tr>
+			<th class="th">Value</th>
+			<td class="tg-1" rowspan="13">
+				<img style="padding-left: 5px; padding-top: 0px; max-width:100%; width:100%; height:auto;" id="img" src="">
+			</td>
+		</tr>	 
+		<tr>	
+			<td class="tg-2">
+				<div id="value"></div>
+			</td>	
+		</tr>
+		<tr>
+			<th class="th">Previous Value</th>
+		</tr>	
+		<tr>	
+			<td class="tg-2">
+				<div id="prevalue"></div>
+			</td>	
+		</tr>
+		<tr>
+			<th class="th">Raw Value</th>
+		</tr>	
+		<tr>	
+			<td class="tg-2">
+				<div id="raw"></div>
+			</td>	
+		</tr>
+		<tr>
+			<th class="th">Value Status</th>
+		</tr>	
+		<tr>	
+			<td class="tg-2">
+				<div id="error"></div>
+			</td>	
+		</tr>
+		<tr>
+			<th class="th">Process State</th>
+		</tr>	
+		<tr>	
+			<td class="tg-3">
+				<div id="statusflow" ></div>
+			</td>
+		</tr>  
+		<tr>
+			<th class="th">System Info</th>
+		</tr>	
+		<tr>	
+			<td class="tg-4">
+				<div id="sntp_date" ></div>
+				<div id="timestamp" ></div>	
+				<div id="cputemp" ></div>	
+				<div id="rssi" ></div>
+				<div>
+					<span id="uptime" ></span>
+					<span id="round" ></span>
+				</div>
+			</td>
+		</tr>
+	</table>
 
-    function addZero(i) { return i < 10 ? "0"+i : i; }
+	<script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script> 
+	<script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>
+	<script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>
+	
+	<script type="text/javascript">
+		function addZero(i) {
+			if (i < 10) {
+				i = "0" + i;
+			}
+			return i;
+		}
 
-    async function fetchText(url) {
-        const resp = await fetch(url);
-        if(!resp.ok) throw new Error("HTTP error " + resp.status);
-        return await resp.text();
-    }
+		$(document).ready(function() {
+			LoadData();
+			LoadROIImage();
+		});
 
-    async function loadValue(divId, type) {
-        try {
-            const _rsp = await fetchText(domainname + '/value?all=true&type=' + type);
-            const lines = _rsp.split("\r");
-            let out = "<table style='border-collapse: collapse; width: 100%'>";
-            lines.forEach(line => {
-                const _zer = line.split("\t");
-                if(_zer.length == 1) {
-                    out += `<tr><td style="width:22%; padding:3px 5px; text-align:left; vertical-align:middle; border:1px solid lightgrey">${_zer[0]}</td><td style="padding:3px 5px; border:1px solid lightgrey"></td></tr>`;
-                } else {
-                    out += `<tr><td style="width:22%; padding:3px 5px; text-align:left; vertical-align:middle; border:1px solid lightgrey">${_zer[0]}</td><td style="padding:3px 5px; text-align:left; vertical-align:middle; border:1px solid lightgrey">${_zer[1]}</td></tr>`;
-                }
-            });
-            out += "</table>";
-            document.getElementById(divId).innerHTML = out;
-        } catch(err) {
-            console.error(err);
-        }
-    }
+		function LoadData(){
+			loadValue("value", "value", "border-collapse: collapse; width: 100%");
+			loadValue("raw", "raw", "border-collapse: collapse; width: 100%");
+			loadValue("prevalue", "prevalue", "border-collapse: collapse; width: 100%");
+			loadValue("error", "error", "border-collapse: collapse; width: 100%");
+			loadStatus();
+			loadSntpDate();
+			loadCPUTemp();
+			loadRSSI();
+			loadUptime();
+			loadRoundCounter();
+		}
 
-    async function loadStatus() { 
-        try { const text = await fetchText(domainname + '/statusflow'); $('#statusflow').html(text); } 
-        catch(err){ console.error(err); } 
-    }
-    async function loadCPUTemp() { 
-        try { const text = await fetchText(domainname + '/cpu_temperature'); $('#cputemp').html("CPU Temperature: "+text+"°C"); } 
-        catch(err){ console.error(err); } 
-    }
-    async function loadRSSI() { 
-        try { 
-            const rssi = await fetchText(domainname + '/rssi'); 
-            const val = parseInt(rssi);
-            let msg="";
-            if(val >= -55) msg="Excellent";
-            else if(val>=-67) msg="Good";
-            else if(val>=-78) msg="Fair";
-            else if(val>=-85) msg="Weak";
-            else msg="Unreliable";
-            $('#rssi').html(`WIFI Signal: ${msg} (${val}dBm)`);
-        } catch(err){ console.error(err); } 
-    }
-    async function loadSntpDate() { 
-        try { const text = await fetchText(domainname + '/date'); $('#sntp_date').html("Date/Time on device: "+text); } 
-        catch(err){ console.error(err); } 
-    }
-    async function loadUptime() { 
-        try { const text = await fetchText(domainname + '/uptime'); $('#uptime').html("Uptime: "+text); } 
-        catch(err){ console.error(err); } 
-    }
-    async function loadRoundCounter() { 
-        try { const text = await fetchText(domainname + '/info?type=Round'); $('#round').html("(Round: "+text+")"); } 
-        catch(err){ console.error(err); } 
-    }
+		function LoadROIImage(){
+			var d = new Date();
+			var timestamp = d.getTime();
+			var h = addZero(d.getHours());
+			var m = addZero(d.getMinutes());
+			var s = addZero(d.getSeconds());
+			document.getElementById("img").src = domainname + '/img_tmp/alg_roi.jpg?timestamp=' + timestamp;
+			$('#timestamp').html("Last Page Refresh:" + (h + ":" + m + ":" + s));
+		}
 
-    function LoadROIImage() {
-        const d = new Date();
-        const timestamp = d.getTime();
-        const h=addZero(d.getHours()), m=addZero(d.getMinutes()), s=addZero(d.getSeconds());
-        document.getElementById("img").src = domainname + '/img_tmp/alg_roi.jpg?timestamp=' + timestamp;
-        $('#timestamp').html("Last Page Refresh: " + h+":"+m+":"+s);
-    }
+		function Refresh() {
+			setTimeout (function() {
+				LoadData();
+				LoadROIImage();
+				Refresh();
+			}, 300000);
+		}
 
-    async function LoadData() {
-        await Promise.all([
-            loadValue("value","value"),
-            loadValue("prevalue","prevalue"),
-            loadValue("raw","raw"),
-            loadValue("error","error"),
-            loadStatus(),
-            loadSntpDate(),
-            loadCPUTemp(),
-            loadRSSI(),
-            loadUptime(),
-            loadRoundCounter()
-        ]);
-    }
+		function loadStatus() {
+			url = domainname + '/statusflow';     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					$('#statusflow').html(_rsp);
+				}
+			}
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();
+		}
 
-    function Refresh() { setTimeout(async () => { await LoadData(); LoadROIImage(); Refresh(); }, 300000); }
+		function loadCPUTemp() {
+			url = domainname + '/cpu_temperature';     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					$('#cputemp').html("CPU Temperature: " +_rsp + "°C");
+				}
+			}
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();
+		}
 
-    function init() { 
-        Refresh();
-        LoadData();
-        LoadROIImage();
-    }
+		function loadRSSI() {
+			url = domainname + '/rssi';     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+				
+					if (_rsp >= -55) {
+						$('#rssi').html("WIFI Signal: Excellent (" + _rsp + "dBm)");
+					}
+					else if (_rsp < -55 && _rsp >= -67) {
+						$('#rssi').html("WIFI Signal: Good (" + _rsp + "dBm)");
+					}
+					else if (_rsp < -67 && _rsp >= -78) {
+						$('#rssi').html("WIFI Signal: Fair (" + _rsp + "dBm)");
+					}
+					else if (_rsp < -78 && _rsp >= -85) {
+						$('#rssi').html("WIFI Signal: Weak (" + _rsp + "dBm)");
+					}
+					else {
+						$('#rssi').html("WIFI Signal: Unreliable (" + _rsp + "dBm)");
+					}
+				}
+			}
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();		
+		}
 
-    document.addEventListener("DOMContentLoaded", init);
-</script>
+		function loadSntpDate() {
+			url = domainname + '/date';
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function () {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					$('#sntp_date').html("Date/Time on device: " + _rsp);
+				}
+			}
+
+			xhttp.open("GET", url, true);
+			xhttp.send();
+		}
+
+		function loadUptime() {
+			url = domainname + '/uptime';     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					$('#uptime').html("Uptime: " + _rsp);
+				}
+			}
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();
+		}
+
+		function loadRoundCounter() {
+			url = domainname + '/info?type=Round';     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					$('#round').html("(Round: " + _rsp + ")");
+				}
+			}
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();
+		}
+
+		function loadValue(_type, _div, _style) {
+			url = domainname + '/value?all=true&type=' + _type;     
+			var xhttp = new XMLHttpRequest();
+			xhttp.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					var _rsp = xhttp.responseText;
+					var _split = _rsp.split("\r");
+					
+					if (typeof _style == undefined) {
+						out = "<table>";
+					}
+					else {
+						out = "<table style=\"" + _style + "\">";
+					}
+
+					if (_split.length == 1) {
+						var _zer = ZerlegeZeile(_split[0], "\t")
+					
+						if (_zer.length > 1) {
+							out = _zer[1];
+						}
+						else {
+							out = "";
+						}
+					}
+					else {
+						for (var j = 0; j < _split.length; ++j) {
+							var _zer = ZerlegeZeile(_split[j], "\t")
+						
+							if (_zer.length == 1) {
+								out = out + "<tr><td style=\"width: 22%; padding: 3px 5px; text-align: left; vertical-align:middle; border: 1px solid lightgrey\">" + 
+								_zer[0] + "</td><td style=\"padding: 3px 5px; text-align: left; vertical-align:middle; border: 1px solid lightgrey\"> </td></tr>"; 
+							}
+							else {
+								out = out + "<tr><td style=\"width: 22%; padding: 3px 5px; text-align: left; vertical-align:middle; border: 1px solid lightgrey\">" + 
+								_zer[0] + "</td><td style=\"padding: 3px 5px; text-align: left; vertical-align:middle; border: 1px solid lightgrey\" >" + _zer[1] + "</td></tr>";
+							}
+						}
+						out = out + "</table>"
+					}
+				document.getElementById(_div).innerHTML = out;
+				}
+			};
+			
+			xhttp.open("GET", url, true);
+			xhttp.send();		
+		}
+
+		function init(){
+			Refresh();
+		}
+
+		init();
+
+	</script>
 </body>
 </html>

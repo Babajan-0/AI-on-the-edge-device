@@ -1,4 +1,5 @@
 #include "sdcard_check.h"
+
 #include <string.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -6,8 +7,11 @@
 #include <unistd.h>
 #include <inttypes.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 #include "esp_rom_crc.h"
+
+#include "MainFlowControl.h"
 #include "ClassLogFile.h"
 
 static const char *TAG = "SDCARD";
@@ -23,50 +27,54 @@ int SDCardCheckRW(void)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E1) No able to open file to write");
         return -1;
     }
-    else
+    flowctrl.sd_write_accesses++;
+
+    std::string sMessage = "This message is used for a SD-Card basic check!";
+    iCRCMessage = esp_rom_crc16_le(0, (uint8_t *)sMessage.c_str(), sMessage.length());
+    if (fwrite(sMessage.c_str(), sMessage.length(), 1, pFile) == 0)
     {
-        std::string sMessage = "This message is used for a SD-Card basic check!";
-        iCRCMessage = esp_rom_crc16_le(0, (uint8_t *)sMessage.c_str(), sMessage.length());
-        if (fwrite(sMessage.c_str(), sMessage.length(), 1, pFile) == 0)
-        {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E2) Not able to write file");
-            fclose(pFile);
-            unlink("/sdcard/sdcheck.txt");
-            return -2;
-        }
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E2) Not able to write file");
         fclose(pFile);
+        unlink("/sdcard/sdcheck.txt");
+        flowctrl.sd_write_accesses--;
+        return -2;
     }
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     pFile = fopen("/sdcard/sdcheck.txt", "r");
     if (pFile == NULL)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E3) Not able to open file to read back");
+        fclose(pFile);
         unlink("/sdcard/sdcheck.txt");
         return -3;
     }
+    flowctrl.sd_write_accesses++;
+
+    char cReadBuf[50];
+    if (fgets(cReadBuf, sizeof(cReadBuf), pFile) == 0)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E4) Not able to read file back");
+        fclose(pFile);
+        unlink("/sdcard/sdcheck.txt");
+        flowctrl.sd_write_accesses--;
+        return -4;
+    }
     else
     {
-        char cReadBuf[50];
-        if (fgets(cReadBuf, sizeof(cReadBuf), pFile) == 0)
+        if (esp_rom_crc16_le(0, (uint8_t *)cReadBuf, strlen(cReadBuf)) != iCRCMessage)
         {
-            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E4) Not able to read file back");
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E5) Read back, but wrong CRC");
             fclose(pFile);
             unlink("/sdcard/sdcheck.txt");
-            return -4;
+            flowctrl.sd_write_accesses--;
+            return -5;
         }
-        else
-        {
-            if (esp_rom_crc16_le(0, (uint8_t *)cReadBuf, strlen(cReadBuf)) != iCRCMessage)
-            {
-                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Basic R/W check: (E5) Read back, but wrong CRC");
-                fclose(pFile);
-                unlink("/sdcard/sdcheck.txt");
-                return -5;
-            }
-        }
-
-        fclose(pFile);
     }
+
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     if (unlink("/sdcard/sdcheck.txt") != 0)
     {

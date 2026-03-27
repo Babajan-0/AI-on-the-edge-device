@@ -1,5 +1,6 @@
 #include "ClassFlowPostProcessing.h"
 #include "Helper.h"
+#include "MainFlowControl.h"
 #include "ClassFlowTakeImage.h"
 #include "ClassLogFile.h"
 
@@ -176,6 +177,7 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
     {
         return false;
     }
+    flowctrl.sd_write_accesses++;
 
     std::vector<string> splitted;
     char zw[1024];
@@ -194,6 +196,7 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
     if (zwtime.length() == 0)
     {
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return false;
     }
 
@@ -264,12 +267,15 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
             }
         }
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
     }
     else
     {
         // Old Format
         fgets(zw, 1024, pFile);
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
+
         ESP_LOGD(TAG, "%s", zw);
         zwvalue = trim(std::string(zw));
         NUMBERS[0]->PreValue = stod(zwvalue.c_str());
@@ -318,8 +324,6 @@ bool ClassFlowPostProcessing::LoadPreValue(void)
 
 void ClassFlowPostProcessing::SavePreValue()
 {
-    string _zw;
-
     // PreValues unchanged --> File does not have to be rewritten
     if (!UpdatePreValueINI)
     {
@@ -327,6 +331,13 @@ void ClassFlowPostProcessing::SavePreValue()
     }
 
     FILE *pFile = fopen(FilePreValue.c_str(), "w");
+    if (pFile == NULL)
+    {
+        return;
+    }
+    flowctrl.sd_write_accesses++;
+
+    string temp_string = "";
 
     for (int j = 0; j < NUMBERS.size(); ++j)
     {
@@ -337,18 +348,19 @@ void ClassFlowPostProcessing::SavePreValue()
         NUMBERS[j]->timeStampTimeUTC = NUMBERS[j]->timeStampLastPreValue;
         // ESP_LOGD(TAG, "SaverPreValue %d, Value: %f, Nachkomma %d", j, NUMBERS[j]->PreValue, NUMBERS[j]->Nachkomma);
 
-        _zw = NUMBERS[j]->name + "\t" + NUMBERS[j]->timeStamp + "\t" + RundeOutput(NUMBERS[j]->PreValue, NUMBERS[j]->Nachkomma) + "\n";
-        ESP_LOGD(TAG, "Write PreValue line: %s", _zw.c_str());
+        temp_string = NUMBERS[j]->name + "\t" + NUMBERS[j]->timeStamp + "\t" + RundeOutput(NUMBERS[j]->PreValue, NUMBERS[j]->Nachkomma) + "\n";
+        ESP_LOGD(TAG, "Write PreValue line: %s", temp_string.c_str());
 
         if (pFile)
         {
-            fputs(_zw.c_str(), pFile);
+            fputs(temp_string.c_str(), pFile);
         }
     }
 
     UpdatePreValueINI = false;
 
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 }
 
 ClassFlowPostProcessing::ClassFlowPostProcessing(std::vector<ClassFlow *> *lfc, ClassFlowCNNGeneral *_analog, ClassFlowCNNGeneral *_digit)

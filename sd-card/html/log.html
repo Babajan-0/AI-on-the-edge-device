@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xml:lang="en"> 
     <head>
+        <meta charset="UTF-8" />
         <title>Log Viewer</title>
         
         <style>
@@ -39,27 +40,27 @@
                 font-size: 16px;
             }
         </style>
-        <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script> 
+		
+        <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+		<script type="text/javascript">var domainname = getDomainname();</script>
     </head>
+	
     <body>
         <div class="box">
             <div class="row header">
                 <button class="button" onClick="reload();">Reload</button>
-                <button class="button" onClick="window.open(getDomainname() + '/logfileact');">Show Full Log</button>
-                <button class="button" onClick="window.location.href = getDomainname() + '/fileserver/log/message/'">Show Older Log Files</button>
+                <button class="button" onClick="window.open(domainname + '/logfileact');">Show Full Log</button>
+                <button class="button" onClick="window.location.href = domainname + '/fileserver/log/message/'">Show Older Log Files</button>
             </div>
             <div class="row content" id="log"><br><br><br><b>Loading logfile, please wait...</b></div>
             <div class="row footer">
                 <button class="button" onClick="reload();">Reload</button>
-                <button class="button" onClick="window.open(getDomainname() + '/logfileact');">Show Full Log</button>
-                <button class="button" onClick="window.location.href = getDomainname() + '/fileserver/log/message/'">Show Older Log Files</button>
+                <button class="button" onClick="window.open(domainname + '/logfileact');">Show Full Log</button>
+                <button class="button" onClick="window.location.href = domainname + '/fileserver/log/message/'">Show Older Log Files</button>
             </div>
           </div>
-    </body>
 
-    <script type="text/javascript">
-	    var domainname = getDomainname();
-	
+    <script type="text/javascript">  
         function reload() {
           //  document.getElementById('log').innerHTML += "<br><b>Reloading...<b><br><br>";
             document.getElementById('log').innerHTML += "<b>Reloading...</b>";
@@ -115,6 +116,6 @@
         }
 
         funcRequest(domainname + '/log');
-
     </script>
+    </body>
 </html>

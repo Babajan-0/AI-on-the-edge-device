@@ -26,6 +26,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "sdcard_check.h"
 #include "esp_camera.h"
 
 #include "driver/ledc.h"
@@ -50,8 +51,8 @@ uint8_t *demoImage = NULL;    // Buffer holding the demo image in bytes
 // Originally: config.xclk_freq_mhz = 20000000, but this lead to visual artifacts on many modules.
 // See https://github.com/espressif/esp32-camera/issues/150#issuecomment-726473652 et al.
 #if !defined(XCLK_FREQ_MHZ)
-// int xclk = 8;
-int xclk = 16; // Orginal value
+// int xclk = 20; // Orginal value
+int xclk = 16;
 #else
 int xclk = XCLK_FREQ_MHZ;
 #endif
@@ -1023,9 +1024,12 @@ esp_err_t CCamera::capture_to_file(std::string filename, int flash_duration)
     }
     else
     {
+        flowctrl.sd_write_accesses++;
         setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
         fwrite(temp_buf, sizeof(uint8_t), temp_buf_len, pFile);
+
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
     }
 
     if (converted)
@@ -1431,8 +1435,6 @@ std::vector<std::string> demoFiles;
 
 void CCamera::useDemoMode(void)
 {
-    char line[50];
-
     FILE *pFile = fopen("/sdcard/demo/files.txt", "r");
     if (!pFile)
     {
@@ -1440,16 +1442,19 @@ void CCamera::useDemoMode(void)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "See Details on https://jomjol.github.io/AI-on-the-edge-device-docs/Demo-Mode!");
         return;
     }
+    flowctrl.sd_write_accesses++;
 
     demoImage = (uint8_t *)malloc(DEMO_IMAGE_SIZE);
-
     if (demoImage == NULL)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Unable to acquire required memory for demo image!");
+
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return;
     }
 
+    char line[50];
     while (fgets(line, sizeof(line), pFile) != NULL)
     {
         line[strlen(line) - 1] = '\0';
@@ -1457,6 +1462,7 @@ void CCamera::useDemoMode(void)
     }
 
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Using Demo mode (" + std::to_string(demoFiles.size()) + " files) instead of real camera image!");
 
@@ -1471,36 +1477,35 @@ void CCamera::useDemoMode(void)
 bool CCamera::load_next_demo_image(camera_fb_t *fb)
 {
     char filename[50];
-    int readBytes;
-    long fileSize;
-
     snprintf(filename, sizeof(filename), "/sdcard/demo/%s", demoFiles[getCountFlowRounds() % demoFiles.size()].c_str());
-
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Using " + std::string(filename) + " as demo image");
 
     /* Inject saved image */
-
     FILE *pFile = fopen(filename, "rb");
     if (!pFile)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to read file: " + std::string(filename) + "!");
         return false;
     }
+    flowctrl.sd_write_accesses++;
 
-    fileSize = GetFileSize(filename);
-
+    long fileSize = GetFileSize(filename);
     if (fileSize > DEMO_IMAGE_SIZE)
     {
         char buf[100];
         snprintf(buf, sizeof(buf), "Demo Image (%d bytes) is larger than provided buffer (%d bytes)!", (int)fileSize, DEMO_IMAGE_SIZE);
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, std::string(buf));
+
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return false;
     }
 
-    readBytes = fread(demoImage, 1, DEMO_IMAGE_SIZE, pFile);
+    size_t readBytes = fread(demoImage, 1, DEMO_IMAGE_SIZE, pFile);
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "read " + std::to_string(readBytes) + " bytes");
+
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     fb->buf = demoImage; // Update pointer
     fb->len = readBytes;

@@ -10,6 +10,8 @@
 #include "time_sntp.h"
 #include "defines.h"
 
+#include "MainFlowControl.h"
+
 static const char *TAG = "LOGFILE";
 
 ClassLogFile LogFile("/sdcard/log/message", "log_%Y-%m-%d.txt", "/sdcard/log/data", "data_%Y-%m-%d.csv");
@@ -26,48 +28,47 @@ void ClassLogFile::WriteHeapInfo(std::string _id)
 void ClassLogFile::WriteToData(std::string _timestamp, std::string _name, std::string _ReturnRawValue, std::string _ReturnValue, std::string _ReturnPreValue, std::string _ReturnRateValue, std::string _ReturnChangeAbsolute, std::string _ErrorMessageText, std::string _digit, std::string _analog)
 {
     ESP_LOGD(TAG, "Start WriteToData");
+
     time_t rawtime;
-    struct tm *timeinfo;
-    char buffer[30];
-
     time(&rawtime);
-    timeinfo = localtime(&rawtime);
+    struct tm *timeinfo = localtime(&rawtime);
 
+    char buffer[30];
     strftime(buffer, 30, datafile.c_str(), timeinfo);
     std::string logpath = dataroot + "/" + buffer;
 
-    std::string zwtime;
-
     ESP_LOGD(TAG, "Datalogfile: %s", logpath.c_str());
+
     FILE *pFile = fopen(logpath.c_str(), "a+");
-
-    if (pFile != NULL)
-    {
-        fputs(_timestamp.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_name.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ReturnRawValue.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ReturnValue.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ReturnPreValue.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ReturnRateValue.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ReturnChangeAbsolute.c_str(), pFile);
-        fputs(",", pFile);
-        fputs(_ErrorMessageText.c_str(), pFile);
-        fputs(_digit.c_str(), pFile);
-        fputs(_analog.c_str(), pFile);
-        fputs("\n", pFile);
-
-        fclose(pFile);
-    }
-    else
+    if (pFile == NULL)
     {
         ESP_LOGE(TAG, "Can't open data file %s", logpath.c_str());
+        return;
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
+
+    fputs(_timestamp.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_name.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ReturnRawValue.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ReturnValue.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ReturnPreValue.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ReturnRateValue.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ReturnChangeAbsolute.c_str(), pFile);
+    fputs(",", pFile);
+    fputs(_ErrorMessageText.c_str(), pFile);
+    fputs(_digit.c_str(), pFile);
+    fputs(_analog.c_str(), pFile);
+    fputs("\n", pFile);
+
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
 }
 
 void ClassLogFile::setLogLevel(esp_log_level_t _logLevel)
@@ -98,13 +99,6 @@ void ClassLogFile::setLogLevel(esp_log_level_t _logLevel)
 
     // set new log level
     loglevel = _logLevel;
-
-    /*
-    LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Test");
-    LogFile.WriteToFile(ESP_LOG_WARN, TAG, "Test");
-    LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Test");
-    LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Test");
-    */
 }
 
 void ClassLogFile::SetLogFileRetention(unsigned short _LogFileRetentionInDays)
@@ -127,23 +121,15 @@ bool ClassLogFile::GetDataLogToSD()
     return doDataLogToSD;
 }
 
-static FILE *logFileAppendHandle = NULL;
-std::string fileNameDate;
-
 void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::string message, bool _time)
 {
     time_t rawtime;
-    struct tm *timeinfo;
-    std::string fileNameDateNew;
-
-    std::string zwtime;
-    std::string ntpTime = "";
-
     time(&rawtime);
-    timeinfo = localtime(&rawtime);
+    struct tm *timeinfo = localtime(&rawtime);
+
     char buf[30];
     strftime(buf, sizeof(buf), logfile.c_str(), timeinfo);
-    fileNameDateNew = std::string(buf);
+    std::string fileNameDate = std::string(buf);
 
     std::replace(message.begin(), message.end(), '\n', ' '); // Replace all newline characters
 
@@ -158,10 +144,12 @@ void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::stri
     }
 
     if (level > loglevel)
-    { // Only write to file if loglevel is below threshold
+    {
+        // Only write to file if loglevel is below threshold
         return;
     }
 
+    std::string ntpTime = "";
     if (_time)
     {
         char logLineDate[30];
@@ -194,54 +182,21 @@ void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::stri
     }
 
     std::string formatedUptime = getFormatedUptime(true);
-
     std::string fullmessage = "[" + formatedUptime + "] " + ntpTime + "\t<" + loglevelString + ">\t" + message + "\n";
+    std::string logpath = logroot + "/" + fileNameDate;
 
-#ifdef KEEP_LOGFILE_OPEN_FOR_APPENDING
-    if (fileNameDateNew != fileNameDate)
-    { // Filename changed
-        // Make sure each day gets its own logfile
-        // Also we need to re-open it in case it needed to get closed for reading
-        std::string logpath = logroot + "/" + fileNameDateNew;
-
-        ESP_LOGI(TAG, "Opening logfile %s for appending", logpath.c_str());
-        logFileAppendHandle = fopen(logpath.c_str(), "a+");
-        if (logFileAppendHandle == NULL)
-        {
-            ESP_LOGE(TAG, "Can't open log file %s", logpath.c_str());
-            return;
-        }
-
-        fileNameDate = fileNameDateNew;
-    }
-#else
-    std::string logpath = logroot + "/" + fileNameDateNew;
-    logFileAppendHandle = fopen(logpath.c_str(), "a+");
-    if (logFileAppendHandle == NULL)
+    FILE *pFile = fopen(logpath.c_str(), "a+");
+    if (pFile == NULL)
     {
         ESP_LOGE(TAG, "Can't open log file %s", logpath.c_str());
         return;
     }
-#endif
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
-    fputs(fullmessage.c_str(), logFileAppendHandle);
-
-#ifdef KEEP_LOGFILE_OPEN_FOR_APPENDING
-    fflush(logFileAppendHandle);
-    fsync(fileno(logFileAppendHandle));
-#else
-    CloseLogFileAppendHandle();
-#endif
-}
-
-void ClassLogFile::CloseLogFileAppendHandle()
-{
-    if (logFileAppendHandle != NULL)
-    {
-        fclose(logFileAppendHandle);
-        logFileAppendHandle = NULL;
-        fileNameDate = "";
-    }
+    fputs(fullmessage.c_str(), pFile);
+    fclose(pFile);
+    flowctrl.sd_write_accesses--;
 }
 
 void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::string message)
@@ -289,39 +244,35 @@ void ClassLogFile::RemoveOldLogFile()
     ESP_LOGD(TAG, "Remove old log files");
 
     time_t rawtime;
-    struct tm *timeinfo;
-    char cmpfilename[30];
-
     time(&rawtime);
     rawtime = addDays(rawtime, -logFileRetentionInDays + 1);
-    timeinfo = localtime(&rawtime);
-    // ESP_LOGD(TAG, "logFileRetentionInDays: %d", logFileRetentionInDays);
+    struct tm *timeinfo = localtime(&rawtime);
 
+    char cmpfilename[30];
     strftime(cmpfilename, 30, logfile.c_str(), timeinfo);
-    // ESP_LOGD(TAG, "log file name to compare: %s", cmpfilename);
 
-    DIR *dir = opendir(logroot.c_str());
-    if (!dir)
+    DIR *pDir = opendir(logroot.c_str());
+    if (!pDir)
     {
         ESP_LOGE(TAG, "Failed to stat dir: %s", logroot.c_str());
         return;
     }
+    flowctrl.sd_write_accesses++;
 
     struct dirent *entry;
     int deleted = 0;
     int notDeleted = 0;
-    while ((entry = readdir(dir)) != NULL)
+
+    while ((entry = readdir(pDir)) != NULL)
     {
         if (entry->d_type == DT_REG)
         {
-            // ESP_LOGD(TAG, "compare log file: %s to %s", entry->d_name, cmpfilename);
             if ((strlen(entry->d_name) == strlen(cmpfilename)) && (strcmp(entry->d_name, cmpfilename) < 0))
             {
-                // ESP_LOGD(TAG, "delete log file: %s", entry->d_name);
                 std::string filepath = logroot + "/" + entry->d_name;
                 if ((strcmp(entry->d_name, "log_1970-01-01.txt") == 0) && getTimeWasNotSetAtBoot())
-                { // keep logfile log_1970-01-01.txt if time was not set at boot (some boot logs are in there)
-                    // ESP_LOGD(TAG, "Skip deleting this file: %s", entry->d_name);
+                {
+                    // keep logfile log_1970-01-01.txt if time was not set at boot (some boot logs are in there)
                     notDeleted++;
                 }
                 else
@@ -343,8 +294,10 @@ void ClassLogFile::RemoveOldLogFile()
             }
         }
     }
+
     ESP_LOGD(TAG, "log files deleted: %d | files not deleted (incl. leer.txt): %d", deleted, notDeleted);
-    closedir(dir);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
 }
 
 void ClassLogFile::RemoveOldDataLog()
@@ -357,35 +310,31 @@ void ClassLogFile::RemoveOldDataLog()
     ESP_LOGD(TAG, "Remove old data files");
 
     time_t rawtime;
-    struct tm *timeinfo;
-    char cmpfilename[30];
-
     time(&rawtime);
     rawtime = addDays(rawtime, -dataLogRetentionInDays + 1);
-    timeinfo = localtime(&rawtime);
-    // ESP_LOGD(TAG, "dataLogRetentionInDays: %d", dataLogRetentionInDays);
+    struct tm *timeinfo = localtime(&rawtime);
 
+    char cmpfilename[30];
     strftime(cmpfilename, 30, datafile.c_str(), timeinfo);
-    // ESP_LOGD(TAG, "data file name to compare: %s", cmpfilename);
 
-    DIR *dir = opendir(dataroot.c_str());
-    if (!dir)
+    DIR *pDir = opendir(dataroot.c_str());
+    if (!pDir)
     {
         ESP_LOGE(TAG, "Failed to stat dir: %s", dataroot.c_str());
         return;
     }
+    flowctrl.sd_write_accesses++;
 
     struct dirent *entry;
     int deleted = 0;
     int notDeleted = 0;
-    while ((entry = readdir(dir)) != NULL)
+
+    while ((entry = readdir(pDir)) != NULL)
     {
         if (entry->d_type == DT_REG)
         {
-            // ESP_LOGD(TAG, "Compare data file: %s to %s", entry->d_name, cmpfilename);
             if ((strlen(entry->d_name) == strlen(cmpfilename)) && (strcmp(entry->d_name, cmpfilename) < 0))
             {
-                // ESP_LOGD(TAG, "delete data file: %s", entry->d_name);
                 std::string filepath = dataroot + "/" + entry->d_name;
                 if (unlink(filepath.c_str()) == 0)
                 {
@@ -403,8 +352,10 @@ void ClassLogFile::RemoveOldDataLog()
             }
         }
     }
+
     ESP_LOGD(TAG, "data files deleted: %d | files not deleted (incl. leer.txt): %d", deleted, notDeleted);
-    closedir(dir);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
 }
 
 bool ClassLogFile::CreateLogDirectories()

@@ -82,8 +82,6 @@ bool setCpuFrequency(void);
 
 static const char *TAG = "MAIN";
 
-#define MOUNT_POINT "/sdcard"
-
 esp_err_t init_nvs_flash(void)
 {
     esp_err_t ret = nvs_flash_init();
@@ -371,6 +369,8 @@ extern "C" void app_main(void)
         return; // No way to continue without working PSRAM!
     }
 
+    vTaskDelay(pdMS_TO_TICKS(200));
+
     // Init SD card
     // ********************************************
     if (init_sd_mmc_card() != ESP_OK)
@@ -380,6 +380,8 @@ extern "C" void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(2000));
         return; // No way to continue without working SD card!
     }
+
+    vTaskDelay(pdMS_TO_TICKS(200));
 
     // SD card: basic R/W check
     // ********************************************
@@ -592,7 +594,7 @@ extern "C" void app_main(void)
     server = start_webserver();
     register_server_camera_uri(server);
     register_server_main_flow_task_uri(server);
-    register_server_file_uri(server, "/sdcard");
+    register_server_file_uri(server, MOUNT_POINT);
     register_server_ota_sdcard_uri(server);
 #ifdef ENABLE_MQTT
     register_server_mqtt_uri(server);
@@ -600,7 +602,7 @@ extern "C" void app_main(void)
     gpio_handler_create(server);
 
     ESP_LOGD(TAG, "Before reg server main");
-    register_server_main_uri(server, "/sdcard");
+    register_server_main_uri(server, MOUNT_POINT);
 
     // Check main init + start TFlite task
     // ********************************************
@@ -1020,6 +1022,13 @@ void migrateConfiguration(void)
         }
 
         FILE *pFile = fopen(CONFIG_FILE, "w");
+        if (!pFile)
+        {
+            ESP_LOGE(TAG, "Config File could not be written!");
+            return;
+        }
+        flowctrl.sd_write_accesses++;
+        setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
         for (int i = 0; i < configLines.size(); i++)
         {
@@ -1031,6 +1040,7 @@ void migrateConfiguration(void)
         }
 
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Config file migrated. Saved backup to " + string(CONFIG_FILE_BACKUP));
     }
 }

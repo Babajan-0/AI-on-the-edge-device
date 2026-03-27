@@ -198,13 +198,14 @@
 	}	
 </style>
 
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
+
 <link rel="stylesheet" href="mkdocs_theme.css?v=$COMMIT_HASH" />
 <link rel="stylesheet" href="mkdocs_theme_extra.css?v=$COMMIT_HASH" />
 <link rel="stylesheet" href="github.min.css?v=$COMMIT_HASH" />
 
 <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
-
-<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
 
@@ -2125,7 +2126,6 @@
  
 <script type="text/javascript">
 var canvas = document.getElementById('canvas'),
-    domainname = getDomainname(),
     changeCamValue = 0,	
     param,
     category,
@@ -2163,7 +2163,6 @@ function LoadConfigNeu() {
 	
     param = getCamConfig();
     category = getConfigCategory();
-	
     InitIndivParameter();
 
     UpdateInput();

@@ -1,13 +1,17 @@
 #include "ClassFlowImage.h"
+
 #include <string>
 #include <string.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include "time_sntp.h"
+#include "esp_log.h"
+
+#include "defines.h"
+
+#include "MainFlowControl.h"
 #include "ClassLogFile.h"
 #include "CImageBasis.h"
-#include "esp_log.h"
-#include "defines.h"
 
 static const char *TAG = "ClassFlowImage";
 
@@ -104,23 +108,23 @@ void ClassFlowImage::RemoveOldLogs()
     time(&rawtime);
     rawtime = addDays(rawtime, -1 * imagesRetention + 1);
     timeinfo = localtime(&rawtime);
-    // ESP_LOGD(TAG, "ImagefileRetentionInDays: %d", imagesRetention);
 
     strftime(cmpfilename, 30, LOGFILE_TIME_FORMAT, timeinfo);
-    // ESP_LOGD(TAG, "file name to compare: %s", cmpfilename);
     string folderName = string(cmpfilename).LOGFILE_TIME_FORMAT_DATE_EXTR;
 
-    DIR *dir = opendir(imagesLocation.c_str());
-    if (!dir)
+    DIR *pDir = opendir(imagesLocation.c_str());
+    if (!pDir)
     {
         ESP_LOGE(TAG, "Failed to stat dir: %s", imagesLocation.c_str());
         return;
     }
+    flowctrl.sd_write_accesses++;
 
     struct dirent *entry;
     int deleted = 0;
     int notDeleted = 0;
-    while ((entry = readdir(dir)) != NULL)
+
+    while ((entry = readdir(pDir)) != NULL)
     {
         string folderPath = imagesLocation + "/" + entry->d_name;
         if (entry->d_type == DT_DIR)
@@ -138,5 +142,6 @@ void ClassFlowImage::RemoveOldLogs()
         }
     }
     ESP_LOGD(TAG, "Image folder deleted: %d | Image folder not deleted: %d", deleted, notDeleted);
-    closedir(dir);
+    closedir(pDir);
+    flowctrl.sd_write_accesses--;
 }

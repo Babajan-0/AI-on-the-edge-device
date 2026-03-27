@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" xml:lang="en"> 
 <head>
-<title>Info</title>
 <meta charset="UTF-8" />
+<title>Info</title>
 
 <style>
 h1 {font-size: 2em;}
@@ -28,7 +28,8 @@ table {
 }
 </style>
 
-<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script> 
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
 </head>
 
 <body style="font-family: arial; padding: 0px 10px;">
@@ -106,7 +107,6 @@ table {
 			</td>
 		</tr>
 	</table>
-
 
 	<table>
 		<colgroup>
@@ -244,11 +244,9 @@ table {
 Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edge-device" target=_blank>Jomjol</a> and others.
 
 <script type="text/javascript">
-    var domainname = getDomainname();
-
 	function loadLastRestart() 
 	{
-		var url = domainname + '/starttime';     
+		url = domainname + '/starttime';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -268,7 +266,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadUptime() 
 	{
-		var url = domainname + '/uptime';     
+		url = domainname + '/uptime';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -281,7 +279,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadFWVersion() 
 	{
-		var url = domainname + '/info?type=FirmwareVersion';     
+		url = domainname + '/info?type=FirmwareVersion';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -294,7 +292,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadFWBuildTime() 
 	{
-		var url = domainname + '/info?type=BuildTime';     
+		url = domainname + '/info?type=BuildTime';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -313,7 +311,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadHTMLVersion() 
 	{
-		var url = domainname + '/info?type=HTMLVersion';     
+		url = domainname + '/info?type=HTMLVersion';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -326,7 +324,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadHostname() 
 	{
-		var url = domainname + '/info?type=Hostname';     
+		url = domainname + '/info?type=Hostname';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -339,7 +337,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadIPAddress() 
 	{
-		var url = domainname + '/info?type=IP';     
+		url = domainname + '/info?type=IP';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -352,7 +350,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadWLANSSID() 
 	{
-		var url = domainname + '/info?type=SSID';     
+		url = domainname + '/info?type=SSID';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -365,7 +363,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardManufacturer() 
 	{
-		var url = domainname + '/info?type=SDCardManufacturer';     
+		url = domainname + '/info?type=SDCardManufacturer';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -378,7 +376,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardName() 
 	{
-		var url = domainname + '/info?type=SDCardName';     
+		url = domainname + '/info?type=SDCardName';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -391,7 +389,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardCapacity() 
 	{
-		var url = domainname + '/info?type=SDCardCapacity';     
+		url = domainname + '/info?type=SDCardCapacity';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -404,7 +402,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardSectorSize() 
 	{
-		var url = domainname + '/info?type=SDCardSectorSize';     
+		url = domainname + '/info?type=SDCardSectorSize';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -417,7 +415,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardPartitionSize() 
 	{
-		var url = domainname + '/info?type=SDCardPartitionSize';     
+		url = domainname + '/info?type=SDCardPartitionSize';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -430,7 +428,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardFreePartitionSpace() 
 	{
-		var url = domainname + '/info?type=SDCardFreePartitionSpace';     
+		url = domainname + '/info?type=SDCardFreePartitionSpace';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -443,7 +441,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadSDCardPartitionAllocationSize() 
 	{
-		var url = domainname + '/info?type=SDCardPartitionAllocationSize';     
+		url = domainname + '/info?type=SDCardPartitionAllocationSize';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -456,7 +454,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadMemoryInfo() 
 	{
-		var url = domainname + '/heap';     
+		url = domainname + '/heap';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {
@@ -476,7 +474,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadChipCores() 
 	{
-		var url = domainname + '/info?type=ChipCores';     
+		url = domainname + '/info?type=ChipCores';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {				
@@ -489,7 +487,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadChipRevision() 
 	{
-		var url = domainname + '/info?type=ChipRevision';     
+		url = domainname + '/info?type=ChipRevision';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {				
@@ -502,7 +500,7 @@ Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edg
 
 	function loadChipFeatures() 
 	{
-		var url = domainname + '/info?type=ChipFeatures';     
+		url = domainname + '/info?type=ChipFeatures';     
 		var xhttp = new XMLHttpRequest();
 		xhttp.onreadystatechange = function() {
 			if (this.readyState == 4 && this.status == 200) {				

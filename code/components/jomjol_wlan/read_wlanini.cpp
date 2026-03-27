@@ -1,5 +1,6 @@
 #include "read_wlanini.h"
 
+#include "defines.h"
 #include "Helper.h"
 
 #include "connect_wlan.h"
@@ -11,8 +12,9 @@
 #include <iostream>
 #include <string.h>
 #include "esp_log.h"
+
+#include "MainFlowControl.h"
 #include "ClassLogFile.h"
-#include "defines.h"
 
 static const char *TAG = "WLANINI";
 
@@ -46,13 +48,15 @@ std::vector<string> ZerlegeZeileWLAN(std::string input, std::string _delimiter =
 int LoadWlanFromFile(std::string fn)
 {
     fn = FormatFileName(fn);
+
     FILE *pFile = fopen(fn.c_str(), "r");
     if (pFile == NULL)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Unable to open file (read). Device init aborted!");
         return -1;
     }
-
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
     ESP_LOGD(TAG, "LoadWlanFromFile: wlan.ini opened");
 
     std::string line = "";
@@ -63,6 +67,7 @@ int LoadWlanFromFile(std::string fn)
         line = "";
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "file opened, but empty or content not readable. Device init aborted!");
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return -1;
     }
     else
@@ -207,6 +212,7 @@ int LoadWlanFromFile(std::string fn)
         }
     }
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     /* Check if SSID is empty (mandatory parameter) */
     if (wlan_config.ssid.empty())
@@ -233,6 +239,8 @@ bool ChangeHostName(std::string fn, std::string _newhostname)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeHostName: Unable to open file wlan.ini (read)");
         return false;
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
     ESP_LOGD(TAG, "ChangeHostName: wlan.ini opened");
 
@@ -243,6 +251,7 @@ bool ChangeHostName(std::string fn, std::string _newhostname)
         line = "";
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeHostName: File opened, but empty or content not readable");
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return false;
     }
     else
@@ -287,6 +296,7 @@ bool ChangeHostName(std::string fn, std::string _newhostname)
         neuesfile.push_back(line);
     }
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     pFile = fopen(fn.c_str(), "w+");
     if (pFile == NULL)
@@ -294,13 +304,15 @@ bool ChangeHostName(std::string fn, std::string _newhostname)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeHostName: Unable to open file wlan.ini (write)");
         return false;
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
     for (int i = 0; i < neuesfile.size(); ++i)
     {
-        // ESP_LOGD(TAG, "%s", neuesfile[i].c_str());
         fputs(neuesfile[i].c_str(), pFile);
     }
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     ESP_LOGD(TAG, "ChangeHostName done");
 
@@ -311,22 +323,25 @@ bool ChangeHostName(std::string fn, std::string _newhostname)
 bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold)
 {
     if (wlan_config.rssi_threshold == _newrssithreshold)
+    {
         return false;
-
-    std::string line = "";
-    std::vector<string> splitted;
-    std::vector<string> neuesfile;
-    bool found = false;
-
-    FILE *pFile = NULL;
+    }
 
     fn = FormatFileName(fn);
-    pFile = fopen(fn.c_str(), "r");
+
+    FILE *pFile = fopen(fn.c_str(), "r");
     if (pFile == NULL)
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeRSSIThreshold: Unable to open file wlan.ini (read)");
         return false;
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
+
+    std::string line = "";
+    std::vector<string> splitted;
+    std::vector<string> neuesfile;
+    bool found = false;
 
     ESP_LOGD(TAG, "ChangeRSSIThreshold: wlan.ini opened");
 
@@ -336,6 +351,7 @@ bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold)
         line = "";
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeRSSIThreshold: File opened, but empty or content not readable");
         fclose(pFile);
+        flowctrl.sd_write_accesses--;
         return false;
     }
     else
@@ -398,8 +414,8 @@ bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold)
         line += "RSSIThreshold = " + to_string(_newrssithreshold) + "\n";
         neuesfile.push_back(line);
     }
-
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     pFile = fopen(fn.c_str(), "w+");
     if (pFile == NULL)
@@ -407,6 +423,8 @@ bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold)
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ChangeRSSIThreshold: Unable to open file wlan.ini (write)");
         return false;
     }
+    flowctrl.sd_write_accesses++;
+    setvbuf(pFile, NULL, _IOFBF, SERVER_HELPER_SCRATCH_BUFSIZE);
 
     for (int i = 0; i < neuesfile.size(); ++i)
     {
@@ -415,6 +433,7 @@ bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold)
     }
 
     fclose(pFile);
+    flowctrl.sd_write_accesses--;
 
     ESP_LOGD(TAG, "ChangeRSSIThreshold done");
 

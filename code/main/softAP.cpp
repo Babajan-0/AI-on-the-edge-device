@@ -125,18 +125,10 @@ void SendHTTPResponse(httpd_req_t *req)
         message += "<h4>ATTENTION:<h4>Be sure about the WLAN settings. They cannot be reset afterwards. If ssid or password is wrong, you need to take out the sd-card and manually change them in \"wlan.ini\"!<p>";
         httpd_resp_send_chunk(req, message.c_str(), strlen(message.c_str()));
 
-        //        message = "</tr><tr><td> Hostname</td><td><input type=\"text\" name=\"hostname\" id=\"hostname\"></td><td></td>";
-        //        message += "</tr><tr><td>Fixed IP</td><td><input type=\"text\" name=\"ip\" id=\"ip\"></td><td>Leave emtpy if set by router (DHCP)</td></tr>";
-        //        message += "<tr><td>Gateway</td><td><input type=\"text\" name=\"gateway\" id=\"gateway\"></td><td>Leave emtpy if set by router (DHCP)</td></tr>";
-        //        message += "<tr><td>Netmask</td><td><input type=\"text\" name=\"netmask\" id=\"netmask\"></td><td>Leave emtpy if set by router (DHCP)</td>";
-        //        message += "</tr><tr><td>DNS</td><td><input type=\"text\" name=\"dns\" id=\"dns\"></td><td>Leave emtpy if set by router (DHCP)</td></tr>";
-        //        message += "<tr><td>RSSI Threshold</td><td><input type=\"number\" name=\"name\" id=\"threshold\" min=\"-100\"  max=\"0\" step=\"1\" value = \"0\"></td><td>WLAN Mesh Parameter: Threshold for RSSI value to check for start switching access point in a mesh system (if actual RSSI is lower). Possible values: -100 to 0, 0 = disabled - Value will be transfered to wlan.ini at next startup)</td></tr>";
-        //        httpd_resp_send_chunk(req, message.c_str(), strlen(message.c_str()));
-
         message = "<button class=\"button\" type=\"button\" onclick=\"wr()\">Write wlan.ini</button>";
         message += "<script language=\"JavaScript\">async function wr(){";
         message += "api = \"/config?\"+\"ssid=\"+document.getElementById(\"ssid\").value+\"&pwd=\"+document.getElementById(\"password\").value;";
-        //        message += "api = \"/config?\"+\"ssid=\"+document.getElementById(\"ssid\").value+\"&pwd=\"+document.getElementById(\"password\").value+\"&hn=\"+document.getElementById(\"hostname\").value+\"&ip=\"+document.getElementById(\"ip\").value+\"&gw=\"+document.getElementById(\"gateway\").value+\"&nm=\"+document.getElementById(\"netmask\").value+\"&dns=\"+document.getElementById(\"dns\").value+\"&rssithreshold=\"+document.getElementById(\"threshold\").value;";
+
         message += "fetch(api);await new Promise(resolve => setTimeout(resolve, 1000));location.reload();}</script>";
         httpd_resp_send_chunk(req, message.c_str(), strlen(message.c_str()));
         return;
@@ -249,70 +241,70 @@ esp_err_t config_ini_handler(httpd_req_t *req)
         }
     }
 
-    FILE *configfilehandle = fopen(WLAN_CONFIG_FILE, "w");
+    FILE *pFile = fopen(WLAN_CONFIG_FILE, "w");
 
     text = ";++++++++++++++++++++++++++++++++++\n";
     text += "; AI on the edge - WLAN configuration\n";
     text += "; ssid: Name of WLAN network (mandatory), e.g. \"WLAN-SSID\"\n";
     text += "; password: Password of WLAN network (mandatory), e.g. \"PASSWORD\"\n\n";
-    fputs(text.c_str(), configfilehandle);
+    fputs(text.c_str(), pFile);
 
     if (ssid.length())
         ssid = "ssid = \"" + ssid + "\"\n";
     else
         ssid = "ssid = \"\"\n";
-    fputs(ssid.c_str(), configfilehandle);
+    fputs(ssid.c_str(), pFile);
 
     if (pwd.length())
         pwd = "password = \"" + pwd + "\"\n";
     else
         pwd = "password = \"\"\n";
-    fputs(pwd.c_str(), configfilehandle);
+    fputs(pwd.c_str(), pFile);
 
     text = "\n;++++++++++++++++++++++++++++++++++\n";
     text += "; Hostname: Name of device in network\n";
     text += "; This parameter can be configured via WebUI configuration\n";
     text += "; Default: \"watermeter\", if nothing is configured\n\n";
-    fputs(text.c_str(), configfilehandle);
+    fputs(text.c_str(), pFile);
 
     if (hn.length())
         hn = "hostname = \"" + hn + "\"\n";
     else
         hn = ";hostname = \"watermeter\"\n";
-    fputs(hn.c_str(), configfilehandle);
+    fputs(hn.c_str(), pFile);
 
     text = "\n;++++++++++++++++++++++++++++++++++\n";
     text += "; Fixed IP: If you like to use fixed IP instead of DHCP (default), the following\n";
     text += "; parameters needs to be configured: ip, gateway, netmask are mandatory, dns optional\n\n";
-    fputs(text.c_str(), configfilehandle);
+    fputs(text.c_str(), pFile);
 
     if (ip.length())
         ip = "ip = \"" + ip + "\"\n";
     else
         ip = ";ip = \"xxx.xxx.xxx.xxx\"\n";
-    fputs(ip.c_str(), configfilehandle);
+    fputs(ip.c_str(), pFile);
 
     if (gw.length())
         gw = "gateway = \"" + gw + "\"\n";
     else
         gw = ";gateway = \"xxx.xxx.xxx.xxx\"\n";
-    fputs(gw.c_str(), configfilehandle);
+    fputs(gw.c_str(), pFile);
 
     if (nm.length())
         nm = "netmask = \"" + nm + "\"\n";
     else
         nm = ";netmask = \"xxx.xxx.xxx.xxx\"\n";
-    fputs(nm.c_str(), configfilehandle);
+    fputs(nm.c_str(), pFile);
 
     text = "\n;++++++++++++++++++++++++++++++++++\n";
     text += "; DNS server (optional, if no DNS is configured, gateway address will be used)\n\n";
-    fputs(text.c_str(), configfilehandle);
+    fputs(text.c_str(), pFile);
 
     if (dns.length())
         dns = "dns = \"" + dns + "\"\n";
     else
         dns = ";dns = \"xxx.xxx.xxx.xxx\"\n";
-    fputs(dns.c_str(), configfilehandle);
+    fputs(dns.c_str(), pFile);
 
     text = "\n;++++++++++++++++++++++++++++++++++\n";
     text += "; WIFI Roaming:\n";
@@ -323,16 +315,16 @@ esp_err_t config_ini_handler(httpd_req_t *req)
     text += "; RSSI Threshold for client requested roaming query (RSSI < RSSIThreshold)\n";
     text += "; Note: This parameter can be configured via WebUI configuration\n";
     text += "; Default: 0 = Disable client requested roaming query\n\n";
-    fputs(text.c_str(), configfilehandle);
+    fputs(text.c_str(), pFile);
 
     if (rssithreshold.length())
         rssithreshold = "RSSIThreshold = " + rssithreshold + "\n";
     else
         rssithreshold = "RSSIThreshold = 0\n";
-    fputs(rssithreshold.c_str(), configfilehandle);
+    fputs(rssithreshold.c_str(), pFile);
 
-    fflush(configfilehandle);
-    fclose(configfilehandle);
+    fflush(pFile);
+    fclose(pFile);
 
     std::string zw = "ota without parameter - should not be the case!";
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
@@ -369,8 +361,8 @@ esp_err_t upload_post_handlerAP(httpd_req_t *req)
 
     DeleteFile(std::string(filepath));
 
-    FILE *fd = fopen(filepath, "w");
-    if (!fd)
+    FILE *pFile = fopen(filepath, "w");
+    if (!pFile)
     {
         ESP_LOGE(TAG, "Failed to create file: %s", filepath);
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to create file");
@@ -397,7 +389,7 @@ esp_err_t upload_post_handlerAP(httpd_req_t *req)
                 continue;
             }
 
-            fclose(fd);
+            fclose(pFile);
             unlink(filepath);
 
             ESP_LOGE(TAG, "File reception failed!");
@@ -405,9 +397,9 @@ esp_err_t upload_post_handlerAP(httpd_req_t *req)
             return ESP_FAIL;
         }
 
-        if (received && (received != fwrite(buf, 1, received, fd)))
+        if (received && (received != fwrite(buf, 1, received, pFile)))
         {
-            fclose(fd);
+            fclose(pFile);
             unlink(filepath);
 
             ESP_LOGE(TAG, "File write failed!");
@@ -417,13 +409,13 @@ esp_err_t upload_post_handlerAP(httpd_req_t *req)
 
         remaining -= received;
     }
-    fclose(fd);
+    fclose(pFile);
     isConfigINI = true;
 
-    FILE *pfile = fopen("/sdcard/update.txt", "w");
+    pFile = fopen("/sdcard/update.txt", "w");
     std::string _s_zw = "/sdcard" + std::string(filename);
-    fwrite(_s_zw.c_str(), strlen(_s_zw.c_str()), 1, pfile);
-    fclose(pfile);
+    fwrite(_s_zw.c_str(), strlen(_s_zw.c_str()), 1, pFile);
+    fclose(pFile);
 
     ESP_LOGI(TAG, "File reception complete");
     httpd_resp_set_hdr(req, "Location", "/test");

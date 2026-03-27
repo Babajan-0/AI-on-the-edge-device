@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" xml:lang="en">
 <head>
-    <title>Set PreValue</title>
     <meta charset="UTF-8" />
+    <title>Set PreValue</title>
 
     <style>
     h1 {font-size: 2em;}
@@ -59,6 +59,8 @@
     }
     </style>
 
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
 </head>
 
 <body style="font-family: arial; padding: 0px 10px;">
@@ -132,13 +134,10 @@
 <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
 <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>  
 <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
-
-<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script> 
 <script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>  
 <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>  
 
 <script type="text/javascript">
-var domainname = getDomainname(); 
 var NUMBERS;
 
 function setprevalue() {
@@ -212,7 +211,6 @@ function numberChanged(){
 
 function UpdateNUMBERS(_sel){
     zw = getNUMBERInfo();
-
     index = 0;
 
     var _index = document.getElementById("Numbers_value1");
@@ -237,14 +235,10 @@ function UpdateNUMBERS(_sel){
 }
 
 function init(){
-    if (!loadConfig(domainname)) {
-        firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
-        return;
-    } 
-  
-    ParseConfig();
-    UpdateNUMBERS();
-    loadPrevalue(domainname);
+  loadConfig(domainname); 
+  ParseConfig();
+  UpdateNUMBERS();
+  loadPrevalue(domainname);
 }
 
 init();

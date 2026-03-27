@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" xml:lang="en"> 
 <head>
-    <title>Data Export (CSV)</title>
     <meta charset="UTF-8"/>
+    <title>Data Export (CSV)</title>
 
     <style>
         h1 {font-size: 2em;}
@@ -24,6 +24,9 @@
             font-size: 16px;
         }
     </style>
+	
+<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript">var domainname = getDomainname();</script>
 </head>
 
 <body style="font-family: arial; padding: 0px 10px;">
@@ -34,13 +37,10 @@
     <hr>
     <p id=progress></p>
 
-<script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="jszip.min.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="FileSaver.min.js?v=$COMMIT_HASH"></script>
 
 <script type="text/javascript">
-var domainname = getDomainname();
-
 function startExportData() {  
     document.getElementById("progress").innerHTML = "Creating Export Data...<br>\n";
     

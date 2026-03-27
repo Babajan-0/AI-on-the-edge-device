@@ -34,9 +34,6 @@ protected:
 
 	ClassFlow *CreateClassFlow(std::string _type);
 
-	bool AutoStart = true;
-	float AutoInterval = 5.0f;
-
 	void SetInitialParameter(void);
 	std::string aktstatusWithTime;
 	std::string aktstatus;
@@ -44,6 +41,10 @@ protected:
 
 public:
 	bool SetupModeActive = false;
+	bool AutoStart = true;
+	float AutoInterval = 5.0f;
+
+	int sd_write_accesses = 0;
 
 	void InitFlow(std::string config);
 	bool doFlow(string time);
@@ -65,7 +66,7 @@ public:
 	void AnalogDrawROI(CImageBasis *_zw);
 #endif
 
-	esp_err_t GetJPGStream(std::string _fn, httpd_req_t *req);
+	esp_err_t GetJPGStream(httpd_req_t *req, std::string _filename);
 	esp_err_t SendRawJPG(httpd_req_t *req);
 
 	std::string doSingleStep(std::string _stepname, std::string _host);

@@ -93,9 +93,10 @@
         }
     </style>
 
-    <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
-
     <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+	<script type="text/javascript">var domainname = getDomainname();</script>
+
+    <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
     <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>
     <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
 
@@ -193,10 +194,9 @@
             aktindex = 0,
             refInfo,
             enhanceCon = false,
-            domainname = getDomainname(),
             neueref1,
             neueref2,
-            category,	
+            cofcat,	
             param;
     
         function doReboot() {
@@ -276,7 +276,7 @@
             refInfo[aktindex]["dx"] = document.getElementById("refdx").value;
             refInfo[aktindex]["dy"] = document.getElementById("refdy").value;       
 
-            enhanceCon = true;
+            var enhanceCon = true;
             var durchlaufe = 0;
 
             function sleep(ms) {
@@ -436,7 +436,7 @@
 
             ParseConfig();
             param = getConfigParameters();
-            category = getConfigCategory();
+            cofcat = getConfigCategory();
 
             canvas.addEventListener('mousedown', mouseDown, false);
             canvas.addEventListener('mouseup', mouseUp, false);
@@ -469,7 +469,7 @@
             refInfo[aktindex]["dx"] = document.getElementById("refdx").value;
             refInfo[aktindex]["dy"] = document.getElementById("refdy").value;
 
-            enhanceCon = false;
+            var enhanceCon = false;
             var durchlaufe = 0;
 
             function sleep(ms) {
@@ -530,91 +530,56 @@
             }, 1);
         }
 
-function draw(overLimit = false) {
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(imageObj, 0, 0);
+        function drawGrid(){
+            var canvas = document.getElementById('canvas');
+            var ctx = canvas.getContext('2d');
+            var w = canvas.width;
+            var h = canvas.height;
+            ctx.save();
+            ctx.strokeStyle = '#00FF00';
 
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = overLimit ? "#FF0000" : "#00FF00"; // rot = Limit überschritten/unterschritten, grün = ok
+            for (i = h/2; i < h; i += 100) {
+                ctx.moveTo(0, i);
+                ctx.lineTo(w, i);
+                ctx.stroke();
+                ctx.moveTo(0, h-i);
+                ctx.lineTo(w, h-i);
+                ctx.stroke();
+            }
+	
+            for (i = w/2; i < w; i += 100) {
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, h);
+                ctx.stroke();
+                ctx.moveTo(w-i, 0);
+                ctx.lineTo(w-i, h);
+                ctx.stroke();                
+            }
+            // ctx.restore();
+        }
 
-    const x0 = parseInt(rect.startX) - 2;
-    const y0 = parseInt(rect.startY) - 2;
-    const dx = parseInt(rect.w) + 4;
-    const dy = parseInt(rect.h) + 4;
+        function draw() {
+            var canvas = document.getElementById('canvas');
+            var context = canvas.getContext('2d');
+            context.drawImage(imageObj, 0, 0);
+            var lw = 4
+            context.lineWidth = lw;
+            context.strokeStyle = "#FF0000";
+            var x0 = parseInt(rect.startX) - parseInt(lw/2);
+            var y0 = parseInt(rect.startY) - parseInt(lw/2);
+            var dx = parseInt(rect.w) + parseInt(lw);
+            var dy = parseInt(rect.h) + parseInt(lw);
+            context.strokeRect(x0, y0, dx, dy);           
+        }
 
-    ctx.strokeRect(x0, y0, dx, dy);
-}
-
-function mouseDown(e) {
-    const zw = getCoords(canvas);
-
-    rect.startX = e.pageX - zw.left;
-    rect.startY = e.pageY - zw.top;
-
-    rect.w = 0;
-    rect.h = 0;
-
-    document.getElementById("refx").value = rect.startX;
-    document.getElementById("refy").value = rect.startY;
-    document.getElementById("refdx").value = 0;
-    document.getElementById("refdy").value = 0;
-
-    drag = true;
-    draw(); // Rechteck sofort sichtbar
-}
-
-function mouseUp() {
-    drag = false;
-
-    if (rect.w < 0) { rect.w = -rect.w; rect.startX -= rect.w; }
-    if (rect.h < 0) { rect.h = -rect.h; rect.startY -= rect.h; }
-
-    // Maximal 100, minimal 20
-    rect.w = Math.min(Math.max(rect.w, 20), 100);
-    rect.h = Math.min(Math.max(rect.h, 20), 100);
-
-    document.getElementById("refdx").value = rect.w;
-    document.getElementById("refdy").value = rect.h;
-
-    draw(false); // Nach Loslassen wieder grün
-}
-
-function mouseMove(e) {
-    const zw = getCoords(canvas);
-    const x = e.pageX - zw.left;
-    const y = e.pageY - zw.top;
-
-    if (drag) {
-        rect.w = x - rect.startX;
-        rect.h = y - rect.startY;
-
-        // Grenzen prüfen
-        let width = Math.abs(rect.w);
-        let height = Math.abs(rect.h);
-        const overLimit = width > 100 || height > 100 || width < 20 || height < 20;
-
-        // Maximal 100, minimal 20, mit Richtung erhalten
-        rect.w = Math.sign(rect.w) * Math.min(Math.max(width, 20), 100);
-        rect.h = Math.sign(rect.h) * Math.min(Math.max(height, 20), 100);
-
-        document.getElementById("refdx").value = Math.abs(rect.w);
-        document.getElementById("refdy").value = Math.abs(rect.h);
-
-        draw(overLimit);
-    } else {
-        draw();
-        const ctx = canvas.getContext('2d');
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#00FF00";
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
-    }
-}
+        function mouseDown(e) {
+            var zw = getCoords(this)
+            rect.startX = e.pageX - zw.left;
+            rect.startY = e.pageY - zw.top;
+            document.getElementById("refx").value =  rect.startX;
+            document.getElementById("refy").value =  rect.startY;    
+            drag = true;
+        }
 
         function EnDisableItem(_status, _name, _optional) {
             _color = "rgb(122, 122, 122)";
@@ -629,6 +594,54 @@ function mouseMove(e) {
             }
 
             document.getElementById(_name).style.color = _color;
+        }
+
+        function mouseUp() {
+            drag = false;
+    
+            if (rect.w < 0) {
+                rect.w = -rect.w
+                rect.startX-=rect.w
+            }
+    
+            if (rect.h < 0) {
+                rect.h = -rect.h
+                rect.startY-=rect.h
+            }
+        
+            document.getElementById("refdx").value = rect.w;
+            document.getElementById("refdy").value = rect.h;
+            document.getElementById("refx").value = rect.startX;
+            document.getElementById("refy").value = rect.startY;    
+        }
+
+        function mouseMove(e) {
+            if (drag) {
+                var zw = getCoords(this)        
+                rect.w = (e.pageX - zw.left) - rect.startX;
+                rect.h = (e.pageY - zw.top) - rect.startY ;
+                document.getElementById("refdx").value = rect.w;
+                document.getElementById("refdy").value = rect.h;
+                draw();
+            }
+            else {
+                draw();
+                var canvas = document.getElementById('canvas');
+                var context = canvas.getContext('2d');
+
+                var zw = getCoords(this);
+                var x = e.pageX - zw.left;
+                var y = e.pageY - zw.top;
+            
+                context.lineWidth = 2;
+                context.strokeStyle = "#00FF00";
+                context.beginPath(); 
+                context.moveTo(0,y);
+                context.lineTo(canvas.width, y);
+                context.moveTo(x, 0);
+                context.lineTo(x, canvas.height);
+                context.stroke();            
+            }
         }
 
         function namechanged() {

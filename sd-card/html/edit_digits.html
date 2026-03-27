@@ -18,10 +18,12 @@
         }
     </style>
 
+    <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
+	<script type="text/javascript">var domainname = getDomainname();</script>
+
     <link href="edit_style.css" rel="stylesheet">
     <link href="firework.css?v=$COMMIT_HASH" rel="stylesheet">
 
-    <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
     <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script>
     <script type="text/javascript" src="firework.js?v=$COMMIT_HASH"></script>
 
@@ -68,7 +70,6 @@
         <input type="checkbox" id="Category_Digits_enabled" value="1"  onclick = 'EnDisableDigits()' checked>
             <label style="font-weight: bold; font-size: larger;" for="Category_Digits_enabled">Digit ROI Processing</label>
     </p>   
-
 
 <div id="div1">
 
@@ -165,7 +166,6 @@
     </table>	
 </div>
 
-
 <hr>
 	  The following settings are only used for easier setup, they are <b>not</b> persisted on the device:<br>
 	  <input type="checkbox" id="showall" name="showall" value="1" onclick="draw()" checked tabindex=10><label for="showall">Show all ROIs</label><br>
@@ -195,7 +195,6 @@
         </tr>
     </table>
 
-
 <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>
 
@@ -206,15 +205,14 @@
         drag = false,
         aktindex = 0,
         ROIInfo,
-        category,
+        cofcat,
         param,
         _roialt = "dig",
         enhanceCon = false,
         lockAspectRatio = true,
         lockSizes = false,
         lockSpaceEquidistant = true,
-        space = 3,
-        domainname = getDomainname();
+        space = 3;
 
     function doReboot() {
         var stringota = domainname + "/reboot";
@@ -239,7 +237,7 @@
 		
         sah1(document.getElementById("div1"), !isEnabled);
 
-        category["Digits"]["enabled"] = isEnabled;
+        cofcat["Digits"]["enabled"] = isEnabled;
         document.getElementById("saveroi").disabled = false;
                 
         if (isEnabled) {
@@ -371,7 +369,7 @@
 
     function SaveToConfig() {
         // _zwcat = getConfigCategory();
-        category["Digits"]["enabled"] = document.getElementById("Category_Digits_enabled").checked;
+        cofcat["Digits"]["enabled"] = document.getElementById("Category_Digits_enabled").checked;
         WriteConfigININew();
         SaveConfigToServer(domainname);
         UpdateROIs();
@@ -423,7 +421,7 @@
         ROIInfo = getROIInfo("digit", _number);
         // _catzw = getConfigCategory();
 
-        if (category["Digits"]["enabled"] == false)  {
+        if (cofcat["Digits"]["enabled"] == false)  {
             document.getElementById("Category_Digits_enabled").checked = false;
             EnDisableDigits();
             firework.launch('Digit ROI processing is disabled. Activate with checkbox if needed', 'warning', 10000);
@@ -569,15 +567,15 @@
     
     function init() {
         openDescription();
-
-        if (!loadConfig(domainname)) {
+		
+		if (!loadConfig(domainname)) {
 			firework.launch('Configuration could not be loaded! Please reload the page!', 'danger', 30000);
 			return;
-        }
+		}
 		
         ParseConfig();
-        param = getConfigParameters();
-        category = getConfigCategory();
+        param = getConfigParameters(); 
+        cofcat = getConfigCategory();
 		
         canvas.addEventListener('mousedown', mouseDown, false);
         canvas.addEventListener('mouseup', mouseUp, false);
@@ -1003,7 +1001,6 @@
     }    
 
     init();
-
 </script>
 </body>
 </html>

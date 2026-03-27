@@ -1,9 +1,9 @@
-// #pragma warning(disable : 4996)
+#include "Helper.h"
+#include "defines.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "Helper.h"
 #include <sys/types.h>
 #include <sys/stat.h>
 
@@ -18,10 +18,6 @@
 #include <esp_mac.h>
 #include <esp_timer.h>
 
-#include "defines.h"
-
-#include "ClassLogFile.h"
-
 #include "esp_vfs_fat.h"
 
 #if (ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0))
@@ -30,9 +26,10 @@
 #include <../sdmmc_common.h>
 #endif
 
-static const char *TAG = "HELPER";
+#include "MainFlowControl.h"
+#include "ClassLogFile.h"
 
-using namespace std;
+static const char *TAG = "HELPER";
 
 unsigned int systemStatus = 0;
 
@@ -99,7 +96,7 @@ void heap_fragmentation_check(const char *_name)
 
 	float fragmentation = 100 - ((float)largest / free) * 100;
 
-	ESP_LOGI(_name, " - Free: %u  Largest: %u  Fragmentation: %.2f%%", free, largest, fragmentation);
+	ESP_LOGI(_name, "Free: %u  Largest: %u  Fragmentation: %.2f%%", free, largest, fragmentation);
 }
 
 void mem_copy(uint8_t *_target, uint8_t *_source, int _size)
@@ -505,6 +502,7 @@ string trim(string istring, string adddelimiter)
 size_t findDelimiterPos(string input, string delimiter)
 {
 	size_t pos = std::string::npos;
+	// size_t zw;
 	string akt_del;
 
 	for (int anz = 0; anz < delimiter.length(); ++anz)
@@ -530,72 +528,77 @@ size_t findDelimiterPos(string input, string delimiter)
 
 bool RenameFile(string from, string to)
 {
-	FILE *fpSourceFile = fopen(from.c_str(), "rb");
-	if (!fpSourceFile)
+	FILE *pFile = fopen(from.c_str(), "rb");
+	if (!pFile)
 	{
 		ESP_LOGE(TAG, "RenameFile: File %s does not exist!", from.c_str());
 		return false;
 	}
+	flowctrl.sd_write_accesses++;
 
-	fclose(fpSourceFile);
+	fclose(pFile);
 	rename(from.c_str(), to.c_str());
-
+	flowctrl.sd_write_accesses--;
 	return true;
 }
 
 bool RenameFolder(string from, string to)
 {
-	DIR *fpSourceFolder = opendir(from.c_str());
-	if (!fpSourceFolder)
+	DIR *pDir = opendir(from.c_str());
+	if (!pDir)
 	{
 		ESP_LOGE(TAG, "RenameFolder: Folder %s does not exist!", from.c_str());
 		return false;
 	}
+	flowctrl.sd_write_accesses++;
 
-	closedir(fpSourceFolder);
+	closedir(pDir);
 	rename(from.c_str(), to.c_str());
-
+	flowctrl.sd_write_accesses--;
 	return true;
 }
 
 bool FileExists(string filename)
 {
-	FILE *fpSourceFile = fopen(filename.c_str(), "rb");
-	if (!fpSourceFile)
+	FILE *pFile = fopen(filename.c_str(), "rb");
+	if (!pFile)
 	{
 		return false;
 	}
+	flowctrl.sd_write_accesses++;
 
-	fclose(fpSourceFile);
-
+	fclose(pFile);
+	flowctrl.sd_write_accesses--;
 	return true;
 }
 
 bool FolderExists(string foldername)
 {
-	DIR *fpSourceFolder = opendir(foldername.c_str());
-	if (!fpSourceFolder)
+	DIR *pDir = opendir(foldername.c_str());
+	if (!pDir)
 	{
 		return false;
 	}
+	flowctrl.sd_write_accesses++;
 
-	closedir(fpSourceFolder);
-
+	closedir(pDir);
+	flowctrl.sd_write_accesses--;
 	return true;
 }
 
 bool DeleteFile(string filename)
 {
-	FILE *fpSourceFile = fopen(filename.c_str(), "rb");
-	if (!fpSourceFile)
+	FILE *pFile = fopen(filename.c_str(), "rb");
+	if (!pFile)
 	{
 		ESP_LOGD(TAG, "DeleteFile: File %s existiert nicht!", filename.c_str());
 		return false;
 	}
+	flowctrl.sd_write_accesses++;
 
-	fclose(fpSourceFile);
+	fclose(pFile);
 	unlink(filename.c_str());
-
+	flowctrl.sd_write_accesses--;
 	return true;
 }
 
@@ -610,24 +613,22 @@ bool CopyFile(string input, string output)
 		return false;
 	}
 
+	char cTemp;
 	FILE *fpSourceFile = fopen(input.c_str(), "rb");
 	if (!fpSourceFile)
 	{
-		ESP_LOGD(TAG, "File %s existiert nicht!", input.c_str());
+		ESP_LOGD(TAG, "File %s does not exist!", input.c_str());
 		return false;
 	}
 
 	FILE *fpTargetFile = fopen(output.c_str(), "wb");
 	if (!fpTargetFile)
 	{
-		ESP_LOGD(TAG, "File %s konnte nicht erstellt werden!", output.c_str());
+		ESP_LOGD(TAG, "File %s could not be created!", output.c_str());
 		fclose(fpSourceFile);
 		return false;
 	}
-
-	// Code Section
-
-	char cTemp;
+	flowctrl.sd_write_accesses++;
 
 	// Read From The Source File - "Copy"
 	while (fread(&cTemp, 1, 1, fpSourceFile) == 1)
@@ -639,7 +640,7 @@ bool CopyFile(string input, string output)
 	// Close The Files
 	fclose(fpSourceFile);
 	fclose(fpTargetFile);
-
+	flowctrl.sd_write_accesses--;
 	ESP_LOGD(TAG, "File copied: %s to %s", input.c_str(), output.c_str());
 
 	return true;

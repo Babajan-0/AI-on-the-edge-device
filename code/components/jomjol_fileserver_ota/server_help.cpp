@@ -10,11 +10,16 @@
 #include "esp_log.h"
 #include "Helper.h"
 #include "esp_http_server.h"
+
 #include "defines.h"
+#include "miniz.h"
+
+#include "MainFlowControl.h"
+#include "ClassLogFile.h"
 
 static const char *TAG = "SERVER HELP";
 
-char scratch[SERVER_HELPER_SCRATCH_BUFSIZE];
+string SUFFIX_ZW = "_tmp";
 
 bool endsWith(std::string const &str, std::string const &suffix)
 {
@@ -23,107 +28,6 @@ bool endsWith(std::string const &str, std::string const &suffix)
         return false;
     }
     return str.compare(str.length() - suffix.length(), suffix.length(), suffix) == 0;
-}
-
-esp_err_t send_file(httpd_req_t *req, std::string filename)
-{
-    std::string _filename_old = filename;
-    struct stat file_stat;
-    bool _gz_file_exists = false;
-
-    ESP_LOGD(TAG, "old filename: %s", filename.c_str());
-    std::string _filename_temp = std::string(filename) + ".gz";
-
-    // Checks whether the file is available as .gz
-    if (stat(_filename_temp.c_str(), &file_stat) == 0)
-    {
-        filename = _filename_temp;
-
-        ESP_LOGD(TAG, "new filename: %s", filename.c_str());
-        _gz_file_exists = true;
-    }
-
-    FILE *pFile = fopen(filename.c_str(), "r");
-    if (!pFile)
-    {
-        ESP_LOGE(TAG, "Failed to read file: %s", filename.c_str());
-
-        /* Respond with 404 Error */
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, get404());
-        return ESP_FAIL;
-    }
-
-    ESP_LOGD(TAG, "Sending file: %s ...", filename.c_str());
-
-    /* For all files with the following file extention tell the webbrowser to cache them for 12h */
-    if (endsWith(filename, ".html") ||
-        endsWith(filename, ".htm") ||
-        endsWith(filename, ".xml") ||
-        endsWith(filename, ".css") ||
-        endsWith(filename, ".js") ||
-        endsWith(filename, ".map") ||
-        endsWith(filename, ".jpg") ||
-        endsWith(filename, ".jpeg") ||
-        endsWith(filename, ".ico") ||
-        endsWith(filename, ".png") ||
-        endsWith(filename, ".gif") ||
-        // endsWith(filename, ".zip") ||
-        endsWith(filename, ".gz"))
-    {
-        if (filename == "/sdcard/html/setup.html")
-        {
-            httpd_resp_set_hdr(req, "Clear-Site-Data", "\"*\"");
-            set_content_type_from_file(req, filename.c_str());
-        }
-        else if (_gz_file_exists)
-        {
-            httpd_resp_set_hdr(req, "Cache-Control", "max-age=43200");
-            httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
-            set_content_type_from_file(req, _filename_old.c_str());
-        }
-        else
-        {
-            httpd_resp_set_hdr(req, "Cache-Control", "max-age=43200");
-            set_content_type_from_file(req, filename.c_str());
-        }
-    }
-    else
-    {
-        set_content_type_from_file(req, filename.c_str());
-    }
-
-    /* Retrieve the pointer to scratch buffer for temporary storage */
-    char *chunk = scratch;
-    size_t chunksize;
-
-    do
-    {
-        /* Read file in chunks into the scratch buffer */
-        chunksize = fread(chunk, 1, SERVER_HELPER_SCRATCH_BUFSIZE, pFile);
-
-        /* Send the buffer contents as HTTP response chunk */
-        if (httpd_resp_send_chunk(req, chunk, chunksize) != ESP_OK)
-        {
-            fclose(pFile);
-            ESP_LOGE(TAG, "File sending failed!");
-
-            /* Abort sending file */
-            httpd_resp_sendstr_chunk(req, NULL);
-
-            /* Respond with 500 Internal Server Error */
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
-
-            return ESP_FAIL;
-        }
-
-        /* Keep looping till the whole file is sent */
-    } while (chunksize != 0);
-
-    /* Close file after sending complete */
-    fclose(pFile);
-    ESP_LOGD(TAG, "File sending complete");
-
-    return ESP_OK;
 }
 
 /* Copies the full path into destination buffer and returns
@@ -217,4 +121,243 @@ esp_err_t set_content_type_from_file(httpd_req_t *req, const char *filename)
     /* This is a limited set only */
     /* For any other type always set as plain text */
     return httpd_resp_set_type(req, "text/plain");
+}
+
+void unzip(std::string _in_zip_file, std::string _target_directory)
+{
+    mz_zip_archive zip_archive;
+
+    ESP_LOGD(TAG, "miniz.c version: %s", MZ_VERSION);
+    ESP_LOGD(TAG, "Zipfile: %s", _in_zip_file.c_str());
+    ESP_LOGD(TAG, "Target Dir: %s", _target_directory.c_str());
+
+    // Now try to open the archive.
+    memset(&zip_archive, 0, sizeof(zip_archive));
+    mz_bool status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), 0);
+    if (!status)
+    {
+        LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_init_file() failed!");
+        return;
+    }
+
+    void *pZip;
+    char archive_filename[128];
+    std::string temp_string;
+    size_t uncomp_size;
+
+    // Get and print information about each file in the archive.
+    int numberoffiles = (int)mz_zip_reader_get_num_files(&zip_archive);
+
+    for (int sort_iter = 0; sort_iter < 2; sort_iter++)
+    {
+        memset(&zip_archive, 0, sizeof(zip_archive));
+        status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), sort_iter ? MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY : 0);
+        if (!status)
+        {
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_init_file() failed!");
+            return;
+        }
+
+        for (int i = 0; i < numberoffiles; i++)
+        {
+            mz_zip_archive_file_stat file_stat;
+            mz_zip_reader_file_stat(&zip_archive, i, &file_stat);
+            sprintf(archive_filename, file_stat.m_filename);
+
+            // Try to extract all the files to the heap.
+            pZip = mz_zip_reader_extract_file_to_heap(&zip_archive, archive_filename, &uncomp_size, 0);
+            if (!pZip)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_extract_file_to_heap() failed!");
+                mz_zip_reader_end(&zip_archive);
+                return;
+            }
+
+            // Save to File.
+            temp_string = std::string(archive_filename);
+            temp_string = _target_directory + temp_string;
+
+            ESP_LOGD(TAG, "File to extract: %s", temp_string.c_str());
+
+            FILE *pFile = fopen(temp_string.c_str(), "wb");
+            if (pFile == NULL)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to create file: " + temp_string);
+                return;
+            }
+            flowctrl.sd_write_accesses++;
+            setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
+
+            fwrite(pZip, 1, (uint)uncomp_size, pFile);
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+
+            ESP_LOGD(TAG, "Successfully extracted file \"%s\", size %u", archive_filename, (uint)uncomp_size);
+            mz_free(pZip);
+        }
+
+        // Close the archive, freeing any resources it was using
+        mz_zip_reader_end(&zip_archive);
+    }
+
+    ESP_LOGD(TAG, "Success.");
+}
+
+std::string unzip_new(std::string _in_zip_file, std::string _html_tmp, std::string _html_final, std::string _target_bin, std::string _main, bool _initial_setup)
+{
+    mz_zip_archive zip_archive;
+
+    ESP_LOGD(TAG, "miniz.c version: %s", MZ_VERSION);
+    ESP_LOGD(TAG, "Zipfile: %s", _in_zip_file.c_str());
+
+    // Now try to open the archive.
+    memset(&zip_archive, 0, sizeof(zip_archive));
+    mz_bool status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), 0);
+    if (!status)
+    {
+        ESP_LOGD(TAG, "mz_zip_reader_init_file() failed!");
+        return "";
+    }
+
+    // Get and print information about each file in the archive.
+    int numberoffiles = (int)mz_zip_reader_get_num_files(&zip_archive);
+    LogFile.WriteToFile(ESP_LOG_INFO, TAG, "Files to be extracted: " + to_string(numberoffiles));
+
+    int sort_iter = 0;
+
+    memset(&zip_archive, 0, sizeof(zip_archive));
+    status = mz_zip_reader_init_file(&zip_archive, _in_zip_file.c_str(), sort_iter ? MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY : 0);
+    if (!status)
+    {
+        ESP_LOGD(TAG, "mz_zip_reader_init_file() failed!");
+        return "";
+    }
+
+    void *pZip;
+    char archive_filename[128];
+    std::string temp_string, ret = "";
+    std::string directory = "";
+    size_t uncomp_size;
+
+    for (int i = 0; i < numberoffiles; i++)
+    {
+        mz_zip_archive_file_stat file_stat;
+        mz_zip_reader_file_stat(&zip_archive, i, &file_stat);
+        sprintf(archive_filename, file_stat.m_filename);
+
+        if (!file_stat.m_is_directory)
+        {
+            // Try to extract all the files to the heap.
+            pZip = mz_zip_reader_extract_file_to_heap(&zip_archive, archive_filename, &uncomp_size, 0);
+            if (!pZip)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "mz_zip_reader_extract_file_to_heap() failed on file " + string(archive_filename));
+                mz_zip_reader_end(&zip_archive);
+                return ret;
+            }
+
+            // Save to File.
+            temp_string = std::string(archive_filename);
+            ESP_LOGD(TAG, "Rohfilename: %s", temp_string.c_str());
+
+            if (toUpper(temp_string) == "FIRMWARE.BIN")
+            {
+                temp_string = _target_bin + temp_string;
+                ret = temp_string;
+            }
+            else
+            {
+                std::string _dir = getDirectory(temp_string);
+                if ((_dir == "config-initial") && !_initial_setup)
+                {
+                    continue;
+                }
+                else
+                {
+                    _dir = "config";
+                    std::string _s1 = "config-initial";
+                    FindReplace(temp_string, _s1, _dir);
+                }
+
+                if (_dir.length() > 0)
+                {
+                    temp_string = _main + temp_string;
+                }
+                else
+                {
+                    temp_string = _html_tmp + temp_string;
+                }
+            }
+
+            // files in the html folder shall be redirected to the temporary html folder
+            if (temp_string.find(_html_final) == 0)
+            {
+                FindReplace(temp_string, _html_final, _html_tmp);
+            }
+
+            string temp_filename = temp_string + SUFFIX_ZW;
+
+            ESP_LOGI(TAG, "File to extract: %s, Temp. Filename: %s", temp_string.c_str(), temp_filename.c_str());
+
+            std::string folder = temp_filename.substr(0, temp_filename.find_last_of('/'));
+            MakeDir(folder);
+
+            // extrahieren in zwischendatei
+            DeleteFile(temp_filename);
+
+            FILE *pFile = fopen(temp_filename.c_str(), "wb");
+            if (pFile == NULL)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Failed to create file: " + temp_filename);
+                return "ERROR";
+            }
+            flowctrl.sd_write_accesses++;
+            setvbuf(pFile, NULL, _IOFBF, SERVER_FILER_SCRATCH_BUFSIZE);
+
+            uint writtenbytes = fwrite(pZip, 1, (uint)uncomp_size, pFile);
+            fclose(pFile);
+            flowctrl.sd_write_accesses--;
+
+            bool isokay = true;
+
+            if (writtenbytes == (uint)uncomp_size)
+            {
+                isokay = true;
+            }
+            else
+            {
+                isokay = false;
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in writting extracted file (function fwrite) extracted file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
+            }
+
+            DeleteFile(temp_string);
+            if (!isokay)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in fwrite \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
+            }
+
+            isokay = isokay && RenameFile(temp_filename, temp_string);
+            if (!isokay)
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in Rename \"" + temp_filename + "\" to \"" + temp_string);
+            }
+
+            if (isokay)
+            {
+                LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Successfully extracted file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
+            }
+            else
+            {
+                LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "ERROR in extracting file \"" + string(archive_filename) + "\", size " + to_string(uncomp_size));
+                ret = "ERROR";
+            }
+            mz_free(pZip);
+        }
+    }
+
+    // Close the archive, freeing any resources it was using
+    mz_zip_reader_end(&zip_archive);
+
+    ESP_LOGD(TAG, "Success.");
+    return ret;
 }
