@@ -5,15 +5,10 @@
 <title>ESP System Info</title>
 <style>
   body { font-family: Arial, sans-serif; margin: 20px; }
-  h2 { border-bottom: 1px solid #ccc; padding-bottom: 5px; }
-  table { width: 600px; max-width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+  h2 { background-color: #ccc; max-width: 100%; min-width: 600px; border-bottom: 1px solid #ccc; padding-bottom: 5px; }
+  table { max-width: 100%; min-width: 600px; border-collapse: collapse; margin-bottom: 20px; }
   th { text-align: left; width: 40%; padding: 6px 10px; vertical-align: top; }
-  td { width: 60%; padding: 6px 10px; vertical-align: top; }
-  .bar-container { background-color: #eee; width: 100%; height: 16px; border-radius: 3px; margin-top: 2px; }
-  .bar { height: 100%; border-radius: 3px; }
-  .bar.green { background-color: #4CAF50; }
-  .bar.yellow { background-color: #FFC107; }
-  .bar.red { background-color: #F44336; }
+  td { background-color: #eee; width: 60%; padding: 6px 10px; vertical-align: top; }
 </style>
 
 <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
@@ -62,12 +57,16 @@
 <h2>Heap Info</h2>
 <table>
 <tr><th>Total RAM Free</th><td id="ramTotal"></td></tr>
+
 <tr><th>External RAM Free</th><td id="extRam"></td></tr>
 <tr><th>External RAM Largest Free</th><td id="extRamLargest"></td></tr>
 <tr><th>External RAM Min Free</th><td id="extRamMin"></td></tr>
+<tr><th>External RAM Fragmentation</th><td id="extRAMFragmentation"></td></tr>
+
 <tr><th>Internal RAM Free</th><td id="intRam"></td></tr>
 <tr><th>Internal RAM Largest Free</th><td id="intRamLargest"></td></tr>
 <tr><th>Internal RAM Min Free</th><td id="intRamMin"></td></tr>
+<tr><th>Internal RAM Fragmentation</th><td id="intRamFragmentation"></td></tr>
 </table>
 
 <script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script> 
@@ -75,6 +74,29 @@
 <script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>
 
 <script type="text/javascript">
+function colorFragmentation(value) {
+  const v = parseFloat(value);
+
+  if (v < 10) return "lightgreen";
+  if (v < 20) return "yellow";
+  if (v < 40) return "orange";
+  return "red";
+}
+
+function extractBytes(byteString) {
+  // Beispiel input: "73728 byte (0.07 MB)"
+  // Wir nehmen nur die Zahl vor " byte"
+  if (!byteString) return 0;
+  const match = byteString.match(/^(\d+)\sbyte/);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
+// Berechnet Fragmentation in %
+function calculateFragmentation(total, largest) {
+  if (total <= 0) return 0;
+  return (100 - (largest / total * 100)).toFixed(2);
+}
+
 // fetch Daten vom ESP abrufen und Tabelle füllen
 function updateESPInfo() {
   fetch(domainname + '/sysinfojson')
@@ -114,19 +136,33 @@ function updateESPInfo() {
 
       // Heap
       document.getElementById("ramTotal").innerText = espData.RAMTotalFree;
+	  
+	  // External RAM
       document.getElementById("extRam").innerText = espData.ExtRAMFree;
       document.getElementById("extRamLargest").innerText = espData.ExtRAMLargestFree;
       document.getElementById("extRamMin").innerText = espData.ExtRAMMinFree;
+	  //document.getElementById("extRAMFragmentation").innerText = calculateFragmentation(extractBytes(espData.ExtRAMFree), extractBytes(espData.ExtRAMLargestFree)) + " %";
+	  const extFrag = calculateFragmentation(extractBytes(espData.ExtRAMFree), extractBytes(espData.ExtRAMLargestFree));
+	  const extel = document.getElementById("extRAMFragmentation");
+	  extel.innerText = extFrag + " %";
+	  extel.style.backgroundColor = colorFragmentation(extFrag);
+
+      // Internal RAM
       document.getElementById("intRam").innerText = espData.IntRAMFree;
       document.getElementById("intRamLargest").innerText = espData.IntRAMLargestFree;
       document.getElementById("intRamMin").innerText = espData.IntRAMMinFree;
+	  //document.getElementById("intRamFragmentation").innerText = calculateFragmentation(extractBytes(espData.IntRAMFree), extractBytes(espData.IntRAMLargestFree)) + " %";
+	  const intFrag = calculateFragmentation(extractBytes(espData.IntRAMFree), extractBytes(espData.IntRAMLargestFree));
+	  const intel = document.getElementById("intRamFragmentation");
+	  intel.innerText = intFrag + " %";
+	  intel.style.backgroundColor = colorFragmentation(intFrag);
     })
     .catch(err => console.error("Fehler beim Laden der ESP Daten:", err));
 }
 
 // Auto-Update alle 5 Sekunden
 updateESPInfo();
-setInterval(updateESPInfo, 5000);
+setInterval(updateESPInfo, 10000);
 </script>
 </body>
 </html>

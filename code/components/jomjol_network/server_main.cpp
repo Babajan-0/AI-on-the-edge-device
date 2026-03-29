@@ -301,6 +301,8 @@ esp_err_t sysinfo_json_handler(httpd_req_t *req)
 
     // ==== Heap Info (Bytes + MB + Prozent) ====
     send_json_heap_mb("RAMTotalFree", heap.RAMTotalFree, 0);
+    send_json_heap_mb("RAMTotalLargestFree", heap.RAMTotalLargestFree, 0);
+    send_json_heap_mb("RAMTotalMinFree", heap.RAMTotalMinFree, 0);
     send_json_heap_mb("ExtRAMFree", heap.ExtRAMFree, 0);
     send_json_heap_mb("ExtRAMLargestFree", heap.ExtRAMLargestFree, 0);
     send_json_heap_mb("ExtRAMMinFree", heap.ExtRAMMinFree, 0);

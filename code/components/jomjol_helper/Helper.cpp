@@ -222,6 +222,8 @@ HeapInfo getESPHeapInfoAll()
 	HeapInfo info;
 
 	info.RAMTotalFree = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+	info.RAMTotalLargestFree = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+	info.RAMTotalMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
 	info.ExtRAMFree = heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
 	info.ExtRAMLargestFree = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
 	info.ExtRAMMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);

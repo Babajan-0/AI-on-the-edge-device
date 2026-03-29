@@ -31,6 +31,8 @@ using namespace std;
 typedef struct
 {
    size_t RAMTotalFree;
+   size_t RAMTotalLargestFree;
+   size_t RAMTotalMinFree;
    size_t ExtRAMFree;
    size_t ExtRAMLargestFree;
    size_t ExtRAMMinFree;
