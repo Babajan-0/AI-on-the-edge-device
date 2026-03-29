@@ -23,5 +23,5 @@
 #include "../stb/stb_image_write.h"
 
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "../stb/stb_image_resize.h"
-// #include "../stb/deprecated/stb_image_resize.h" // is needed for newer versions
+// #include "../stb/stb_image_resize.h" // is needed for old versions
+#include "../stb/deprecated/stb_image_resize.h"
