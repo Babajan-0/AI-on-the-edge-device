@@ -217,37 +217,40 @@ uint32_t pow10_int(int pot)
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////
+HeapInfo getESPHeapInfoAll()
+{
+	HeapInfo info;
+
+	info.RAMTotalFree = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+	info.ExtRAMFree = heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
+	info.ExtRAMLargestFree = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
+	info.ExtRAMMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
+	info.IntRAMFree = heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+	info.IntRAMLargestFree = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+	info.IntRAMMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+
+	return info;
+}
+
 string getESPHeapInfo()
 {
-	string espInfoResultStr = "";
-	char aMsgBuf[80];
+	char aMsgBuf[128];
 
-	size_t aFreeHeapSize = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+	sprintf(aMsgBuf, "Heap Total: %ld", (long)heap_caps_get_free_size(MALLOC_CAP_8BIT));
+	string espInfoResultStr = string(aMsgBuf);
 
-	size_t aFreeSPIHeapSize = heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
-	size_t aFreeInternalHeapSize = heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-
-	size_t aHeapLargestFreeBlockSize = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
-	size_t aHeapIntLargestFreeBlockSize = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-
-	size_t aMinFreeHeapSize = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
-	size_t aMinFreeInternalHeapSize = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-
-	sprintf(aMsgBuf, "Heap Total: %ld", (long)aFreeHeapSize);
+	sprintf(aMsgBuf, " | SPI Free: %ld", (long)heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM));
+	espInfoResultStr += string(aMsgBuf);
+	sprintf(aMsgBuf, " | SPI Large Block:  %ld", (long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM));
+	espInfoResultStr += string(aMsgBuf);
+	sprintf(aMsgBuf, " | SPI Min Free: %ld", (long)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM));
 	espInfoResultStr += string(aMsgBuf);
 
-	sprintf(aMsgBuf, " | SPI Free: %ld", (long)aFreeSPIHeapSize);
+	sprintf(aMsgBuf, " | Int Free: %ld", (long)heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
 	espInfoResultStr += string(aMsgBuf);
-	sprintf(aMsgBuf, " | SPI Large Block:  %ld", (long)aHeapLargestFreeBlockSize);
+	sprintf(aMsgBuf, " | Int Large Block:  %ld", (long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
 	espInfoResultStr += string(aMsgBuf);
-	sprintf(aMsgBuf, " | SPI Min Free: %ld", (long)aMinFreeHeapSize);
-	espInfoResultStr += string(aMsgBuf);
-
-	sprintf(aMsgBuf, " | Int Free: %ld", (long)(aFreeInternalHeapSize));
-	espInfoResultStr += string(aMsgBuf);
-	sprintf(aMsgBuf, " | Int Large Block:  %ld", (long)aHeapIntLargestFreeBlockSize);
-	espInfoResultStr += string(aMsgBuf);
-	sprintf(aMsgBuf, " | Int Min Free: %ld", (long)(aMinFreeInternalHeapSize));
+	sprintf(aMsgBuf, " | Int Min Free: %ld", (long)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
 	espInfoResultStr += string(aMsgBuf);
 
 	return espInfoResultStr;
@@ -270,9 +273,9 @@ string getSDCardPartitionSize()
 
 	/* Get volume information and free clusters of drive 0 */
 	f_getfree("0:", (DWORD *)&fre_clust, &fs);
-	tot_sect = ((fs->n_fatent - 2) * fs->csize) / 1024 / (1024 / SDCardCsd.sector_size); // corrected by SD Card sector size (usually 512 bytes) and convert to MB
 
-	// ESP_LOGD(TAG, "%d MB total drive space (Sector size [bytes]: %d)", (int)tot_sect, (int)fs->ssize);
+	// corrected by SD Card sector size (usually 512 bytes) and convert to MB
+	tot_sect = ((fs->n_fatent - 2) * fs->csize) / 1024 / (1024 / SDCardCsd.sector_size);
 
 	return std::to_string(tot_sect);
 }
@@ -284,9 +287,9 @@ string getSDCardFreePartitionSpace()
 
 	/* Get volume information and free clusters of drive 0 */
 	f_getfree("0:", (DWORD *)&fre_clust, &fs);
-	fre_sect = (fre_clust * fs->csize) / 1024 / (1024 / SDCardCsd.sector_size); // corrected by SD Card sector size (usually 512 bytes) and convert to MB
 
-	// ESP_LOGD(TAG, "%d MB free drive space (Sector size [bytes]: %d)", (int)fre_sect, (int)fs->ssize);
+	// corrected by SD Card sector size (usually 512 bytes) and convert to MB
+	fre_sect = (fre_clust * fs->csize) / 1024 / (1024 / SDCardCsd.sector_size);
 
 	return std::to_string(fre_sect);
 }
@@ -299,8 +302,6 @@ string getSDCardPartitionAllocationSize()
 	/* Get volume information and free clusters of drive 0 */
 	f_getfree("0:", (DWORD *)&fre_clust, &fs);
 	allocation_size = fs->ssize;
-
-	// ESP_LOGD(TAG, "SD Card Partition Allocation Size: %d bytes", allocation_size);
 
 	return std::to_string(allocation_size);
 }
@@ -315,32 +316,25 @@ void SaveSDCardInfo(sdmmc_card_t *card)
 string getSDCardManufacturer()
 {
 	string SDCardManufacturer = SDCardParseManufacturerIDs(SDCardCid.mfg_id);
-	// ESP_LOGD(TAG, "SD Card Manufacturer: %s", SDCardManufacturer.c_str());
-
 	return (SDCardManufacturer + " (ID: " + std::to_string(SDCardCid.mfg_id) + ")");
 }
 
 string getSDCardName()
 {
 	char *SDCardName = SDCardCid.name;
-	// ESP_LOGD(TAG, "SD Card Name: %s", SDCardName);
-
 	return std::string(SDCardName);
 }
 
 string getSDCardCapacity()
 {
-	int SDCardCapacity = SDCardCsd.capacity / (1024 / SDCardCsd.sector_size) / 1024; // total sectors * sector size  --> Byte to MB (1024*1024)
-	// ESP_LOGD(TAG, "SD Card Capacity: %s", std::to_string(SDCardCapacity).c_str());
-
+	// corrected by SD Card sector size (usually 512 bytes) and convert to MB
+	int SDCardCapacity = SDCardCsd.capacity / (1024 / SDCardCsd.sector_size) / 1024;
 	return std::to_string(SDCardCapacity);
 }
 
 string getSDCardSectorSize()
 {
 	int SDCardSectorSize = SDCardCsd.sector_size;
-	// ESP_LOGD(TAG, "SD Card Sector Size: %s bytes", std::to_string(SDCardSectorSize).c_str());
-
 	return std::to_string(SDCardSectorSize);
 }
 
@@ -1365,6 +1359,65 @@ std::string UrlDecode(const std::string &value)
 	}
 
 	return result;
+}
+
+size_t json_escape(char *dst, size_t dst_size, const char *src)
+{
+	size_t len = 0;
+	const char hex[] = "0123456789abcdef";
+
+	while (*src && len < dst_size - 1)
+	{
+		unsigned char c = (unsigned char)*src++;
+
+		if (c == '\"' || c == '\\')
+		{
+			if (len + 2 >= dst_size)
+				break;
+			dst[len++] = '\\';
+			dst[len++] = c;
+		}
+		else if (c == '\n')
+		{
+			if (len + 2 >= dst_size)
+				break;
+			dst[len++] = '\\';
+			dst[len++] = 'n';
+		}
+		else if (c == '\r')
+		{
+			if (len + 2 >= dst_size)
+				break;
+			dst[len++] = '\\';
+			dst[len++] = 'r';
+		}
+		else if (c == '\t')
+		{
+			if (len + 2 >= dst_size)
+				break;
+			dst[len++] = '\\';
+			dst[len++] = 't';
+		}
+		else if (c < 0x20)
+		{
+			if (len + 6 >= dst_size)
+				break;
+
+			dst[len++] = '\\';
+			dst[len++] = 'u';
+			dst[len++] = '0';
+			dst[len++] = '0';
+			dst[len++] = hex[(c >> 4) & 0x0F];
+			dst[len++] = hex[c & 0x0F];
+		}
+		else
+		{
+			dst[len++] = c;
+		}
+	}
+
+	dst[len] = '\0';
+	return len;
 }
 
 bool replaceString(std::string &s, std::string const &toReplace, std::string const &replaceWith)

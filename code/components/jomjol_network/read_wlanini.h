@@ -20,8 +20,8 @@ struct wlan_config
 };
 extern struct wlan_config wlan_config;
 
-int LoadWlanFromFile(std::string fn);
-bool ChangeHostName(std::string fn, std::string _newhostname);
-bool ChangeRSSIThreshold(std::string fn, int _newrssithreshold);
+int LoadWlanFromFile(std::string _filename);
+bool ChangeHostName(std::string _filename, std::string _newhostname);
+bool ChangeRSSIThreshold(std::string _filename, int _newrssithreshold);
 
 #endif // READ_WLANINI_H

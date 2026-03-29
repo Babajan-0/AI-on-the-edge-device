@@ -1,540 +1,132 @@
 <!DOCTYPE html>
-<html lang="en" xml:lang="en"> 
+<html lang="de">
 <head>
-<meta charset="UTF-8" />
-<title>Info</title>
-
+<meta charset="UTF-8">
+<title>ESP System Info</title>
 <style>
-h1 {font-size: 2em;}
-h2 {font-size: 1.5em;}
-h3 {font-size: 1.2em;}
-p {font-size: 1em;}
-
-th, td {
-  padding: 5px 5px 5px 5px;
-  border-width: 1px;
-  border-style: solid;
-  border-color: rgb(240, 240, 240);
-}
-
-output {
-	padding-left:5px;
-}
-
-table {
-    width: 660px;
-	padding: 5px;
-	border-collapse:collapse;
-}
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h2 { border-bottom: 1px solid #ccc; padding-bottom: 5px; }
+  table { width: 600px; max-width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+  th { text-align: left; width: 40%; padding: 6px 10px; vertical-align: top; }
+  td { width: 60%; padding: 6px 10px; vertical-align: top; }
+  .bar-container { background-color: #eee; width: 100%; height: 16px; border-radius: 3px; margin-top: 2px; }
+  .bar { height: 100%; border-radius: 3px; }
+  .bar.green { background-color: #4CAF50; }
+  .bar.yellow { background-color: #FFC107; }
+  .bar.red { background-color: #F44336; }
 </style>
 
 <script type="text/javascript" src="common.js?v=$COMMIT_HASH"></script>
 <script type="text/javascript">var domainname = getDomainname();</script>
 </head>
+<body>
 
-<body style="font-family: arial; padding: 0px 10px;">
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>
-			<h3>Runtime Information</h3>
-		</tr>
-		<tr>
-			<td>Start time:</td>
-			<td><output id="starttime"></output></td>
-		</tr>
-		<tr>
-			<td>Uptime:</td>
-			<td><output id="uptime"></output></td>
-		</tr>
-	</table>
+<h2>Runtime Information</h2>
+<table>
+<tr><th>Start Time</th><td id="starttime"></td></tr>
+<tr><th>Uptime</th><td id="uptime"></td></tr>
+</table>
 
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>
-			<h3>Build Info</h3>
-		</tr>
-		<tr>
-			<td>Firmware version:</td>
-			<td>
-				<output id="firmware"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Firmware build time:</td>
-			<td>
-				<output id="build-time"></output>
-			</td>
-		</tr>
+<h2>Build Info</h2>
+<table>
+<tr><th>Firmware Version</th><td id="fwVersion"></td></tr>
+<tr><th>Firmware Build Time</th><td id="buildTime"></td></tr>
+<tr><th>Web Interface Version</th><td id="htmlVersion"></td></tr>
+</table>
 
-		<tr>
-			<td>Web interface version:</td>
-			<td>
-				<output id="web-ui"></output>
-			</td>
-		</tr>
-	</table>
+<h2>Device Info</h2>
+<table>
+<tr><th>Chip Cores</th><td id="chipCores"></td></tr>
+<tr><th>Chip Revision</th><td id="chipRevision"></td></tr>
+<tr><th>Chip Features</th><td id="chipFeatures"></td></tr>
+</table>
 
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>
-			<h3>Device Info</h3>
-		</tr>
-		<tr>
-			<td>Chip Cores:</td>
-			<td>
-				<output id="chip-cores"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Chip Revision:</td>
-			<td>
-				<output id="chip-revision"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Chip Features:</td>
-			<td>
-				<output id="chip-features"></output>
-			</td>
-		</tr>
-	</table>
+<h2>Network Info</h2>
+<table>
+<tr><th>Hostname</th><td id="hostname"></td></tr>
+<tr><th>IP Address</th><td id="ip"></td></tr>
+<tr><th>Wifi SSID</th><td id="ssid"></td></tr>
+</table>
 
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>			
-			<h3>Host Info</h3>
-		</tr>
-		<tr>
-			<td>Hostname:</td>
-			<td>
-				<output id="hostname"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>IP Address:</td>	
-			<td>
-				<output id="IP-address"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>WLAN SSID:</td>	
-			<td>
-				<output id="wlan-ssid"></output>
-			</td>
-		</tr>
-	</table>
+<h2>SD Card Info</h2>
+<table>
+<tr><th>Manufacturer</th><td id="sdManufacturer"></td></tr>
+<tr><th>Name</th><td id="sdName"></td></tr>
+<tr><th>Capacity</th><td id="sdCapacity"></td></tr>
+<tr><th>Sector Size</th><td id="sdSectorSize"></td></tr>
+<tr><th>Partition Size</th><td id="sdPartitionSize"></td></tr>
+<tr><th>Free Partition Space</th><td id="sdFreePartitionSpace"></td></tr>
+<tr><th>Allocation Size</th><td id="sdPartitionAlloc"></td></tr>
+</table>
 
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>			
-			<h3>SD Card Info</h3>
-		</tr>
-		<tr>
-			<td>SD card manufacturer:</td>
-			<td>
-				<output id="SDCardManufacturer"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>SD card name:</td>
-			<td>
-				<output id="SDCardName"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>SD card size:</td>
-			<td>
-				<output id="SDCardCapacity"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>SD card sector size:</td>
-			<td>
-				<output id="SDCardSectorSize"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Partition size:</td>
-			<td>
-				<output id="SDCardPartitionSize"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Partition free space:</td>	
-			<td>
-				<output id="SDCardFreePartitionSpace"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Partition allocation size:</td>	
-			<td>
-				<output id="SDCardPartitionAllocationSize"></output>
-			</td>
-		</tr>
-	</table>
+<h2>Heap Info</h2>
+<table>
+<tr><th>Total RAM Free</th><td id="ramTotal"></td></tr>
+<tr><th>External RAM Free</th><td id="extRam"></td></tr>
+<tr><th>External RAM Largest Free</th><td id="extRamLargest"></td></tr>
+<tr><th>External RAM Min Free</th><td id="extRamMin"></td></tr>
+<tr><th>Internal RAM Free</th><td id="intRam"></td></tr>
+<tr><th>Internal RAM Largest Free</th><td id="intRamLargest"></td></tr>
+<tr><th>Internal RAM Min Free</th><td id="intRamMin"></td></tr>
+</table>
 
-	<table>
-		<colgroup>
-			<col span="1" style="width: 35%;">
-			<col span="1" style="width: 65%;">
-		</colgroup>
-		<tr>			
-			<h3>Memory Info</h3>
-		</tr>
-		<tr>
-			<td>Total Free (Int + Ext):</td>	
-			<td>
-				<output id="RAMTotalFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Ext. RAM - Free:</td>	
-			<td>
-				<output id="ExtRAMFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Ext. RAM - Largest Free Block:</td>	
-			<td>
-				<output id="ExtRAMLargestFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Ext. RAM - Min Free:</td>	
-			<td>
-				<output id="ExtRAMMinFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Int. RAM - Free:</td>	
-			<td>
-				<output id="IntRAMFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Int. RAM - Largest Free Block:</td>	
-			<td>
-				<output id="IntRAMLargestFree"></output>
-			</td>
-		</tr>
-		<tr>
-			<td>Int. RAM - Min Free:</td>	
-			<td>
-				<output id="IntRAMMinFree"></output>
-			</td>
-		</tr>
-	</table>
-
-<h3>Copyright</h3>
-Copyright &copy; 2020 - 2024 by <a href="https://github.com/jomjol/AI-on-the-edge-device" target=_blank>Jomjol</a> and others.
+<script type="text/javascript" src="jquery-3.6.0.min.js?v=$COMMIT_HASH"></script> 
+<script type="text/javascript" src="readconfigcommon.js?v=$COMMIT_HASH"></script>
+<script type="text/javascript" src="readconfigparam.js?v=$COMMIT_HASH"></script>
 
 <script type="text/javascript">
-	function loadLastRestart() 
-	{
-		url = domainname + '/starttime';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
-				//Input format: 19700101-010019
-				var timestamp = xhttp.response.substr(6,2) + "." +
-						   xhttp.response.substr(4,2) + "." +
-						   xhttp.response.substr(0,4) + " " +
-						   xhttp.response.substr(9,2) + ":" +
-						   xhttp.response.substr(11,2) + ":" +
-						   xhttp.response.substr(13,2);
- 				document.getElementById("starttime").value = timestamp;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+// fetch Daten vom ESP abrufen und Tabelle füllen
+function updateESPInfo() {
+  fetch(domainname + '/sysinfojson')
+    .then(resp => resp.json())
+    .then(espData => {
+      // System
+      //document.getElementById("starttime").innerText = espData.Starttime;
+      //Input format: 19700101-010019
+      var timestamp = espData.Starttime.substr(6,2) + "." + espData.Starttime.substr(4,2) + "." + espData.Starttime.substr(0,4) + " " +
+						   espData.Starttime.substr(9,2) + ":" + espData.Starttime.substr(11,2) + ":" + espData.Starttime.substr(13,2);
+      document.getElementById("starttime").innerText = timestamp;
+      document.getElementById("uptime").innerText = espData.Uptime;
 
-	function loadUptime() 
-	{
-		url = domainname + '/uptime';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("uptime").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+      // Build
+      document.getElementById("fwVersion").innerText = espData.FirmwareVersion;
+      document.getElementById("buildTime").innerText = espData.BuildTime;
+      document.getElementById("htmlVersion").innerText = espData.HTMLVersion;
 
-	function loadFWVersion() 
-	{
-		url = domainname + '/info?type=FirmwareVersion';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("firmware").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+      // Chip
+      document.getElementById("chipCores").innerText = espData.ChipCores;
+      document.getElementById("chipRevision").innerText = espData.ChipRevision;
+      document.getElementById("chipFeatures").innerText = espData.ChipFeatures;
 
-	function loadFWBuildTime() 
-	{
-		url = domainname + '/info?type=BuildTime';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
-				// Input format: 2023-04-02 10:56
-				var timestamp = xhttp.response.substr(8,2) + "." +
-								xhttp.response.substr(5,2) + "." +
-								xhttp.response.substr(0,4) + " " +
-								xhttp.response.substr(11,2) + ":" +
-								xhttp.response.substr(14,2);
- 				document.getElementById("build-time").value = timestamp;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+      // Network
+      document.getElementById("hostname").innerText = espData.Hostname;
+      document.getElementById("ip").innerText = espData.IP;
+      document.getElementById("ssid").innerText = espData.SSID;
 
-	function loadHTMLVersion() 
-	{
-		url = domainname + '/info?type=HTMLVersion';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("web-ui").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+      // SD Card
+      document.getElementById("sdManufacturer").innerText = espData.SDCardManufacturer;
+      document.getElementById("sdName").innerText = espData.SDCardName;
+      document.getElementById("sdCapacity").innerText = espData.SDCardCapacity;
+      document.getElementById("sdSectorSize").innerText = espData.SDCardSectorSize;
+      document.getElementById("sdPartitionSize").innerText = espData.SDCardPartitionSize;
+      document.getElementById("sdFreePartitionSpace").innerText = espData.SDCardFreePartitionSpace;
+      document.getElementById("sdPartitionAlloc").innerText = espData.SDCardPartitionAllocationSize;
 
-	function loadHostname() 
-	{
-		url = domainname + '/info?type=Hostname';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("hostname").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
+      // Heap
+      document.getElementById("ramTotal").innerText = espData.RAMTotalFree;
+      document.getElementById("extRam").innerText = espData.ExtRAMFree;
+      document.getElementById("extRamLargest").innerText = espData.ExtRAMLargestFree;
+      document.getElementById("extRamMin").innerText = espData.ExtRAMMinFree;
+      document.getElementById("intRam").innerText = espData.IntRAMFree;
+      document.getElementById("intRamLargest").innerText = espData.IntRAMLargestFree;
+      document.getElementById("intRamMin").innerText = espData.IntRAMMinFree;
+    })
+    .catch(err => console.error("Fehler beim Laden der ESP Daten:", err));
+}
 
-	function loadIPAddress() 
-	{
-		url = domainname + '/info?type=IP';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("IP-address").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadWLANSSID() 
-	{
-		url = domainname + '/info?type=SSID';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("wlan-ssid").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardManufacturer() 
-	{
-		url = domainname + '/info?type=SDCardManufacturer';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardManufacturer").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardName() 
-	{
-		url = domainname + '/info?type=SDCardName';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardName").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardCapacity() 
-	{
-		url = domainname + '/info?type=SDCardCapacity';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardCapacity").value = xhttp.response + " MB";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardSectorSize() 
-	{
-		url = domainname + '/info?type=SDCardSectorSize';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardSectorSize").value = xhttp.response + " byte";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardPartitionSize() 
-	{
-		url = domainname + '/info?type=SDCardPartitionSize';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardPartitionSize").value = xhttp.response + " MB";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardFreePartitionSpace() 
-	{
-		url = domainname + '/info?type=SDCardFreePartitionSpace';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardFreePartitionSpace").value = xhttp.response + " MB";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadSDCardPartitionAllocationSize() 
-	{
-		url = domainname + '/info?type=SDCardPartitionAllocationSize';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
- 				document.getElementById("SDCardPartitionAllocationSize").value = xhttp.response + " byte";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadMemoryInfo() 
-	{
-		url = domainname + '/heap';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {
-				data = xhttp.response.split("|");
- 				document.getElementById("RAMTotalFree").value = data[0].split("l: ")[1] + " byte";
-				document.getElementById("IntRAMFree").value = data[4].split(":")[1] + " byte";
-				document.getElementById("IntRAMLargestFree").value = data[5].split(":")[1] + " byte";
-				document.getElementById("IntRAMMinFree").value = data[6].split(":")[1] + " byte";
-				document.getElementById("ExtRAMFree").value = data[1].split(":")[1] + " byte";
-				document.getElementById("ExtRAMLargestFree").value = data[2].split(":")[1] + " byte";
-				document.getElementById("ExtRAMMinFree").value = data[3].split(":")[1] + " byte";
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadChipCores() 
-	{
-		url = domainname + '/info?type=ChipCores';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {				
- 				document.getElementById("chip-cores").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadChipRevision() 
-	{
-		url = domainname + '/info?type=ChipRevision';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {				
- 				document.getElementById("chip-revision").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function loadChipFeatures() 
-	{
-		url = domainname + '/info?type=ChipFeatures';     
-		var xhttp = new XMLHttpRequest();
-		xhttp.onreadystatechange = function() {
-			if (this.readyState == 4 && this.status == 200) {				
- 				document.getElementById("chip-features").value = xhttp.response;
-			}
-		}
-		xhttp.open("GET", url, true);
-		xhttp.send();
-	}
-
-	function init()
-	{
-		loadMemoryInfo();
-		loadLastRestart();
-		loadUptime();
-		loadFWVersion();
-		loadFWBuildTime();
-		loadHTMLVersion();
-		loadHostname();
-		loadIPAddress();
-		loadWLANSSID();
-		loadSDCardManufacturer();
-		loadSDCardName();
-		loadSDCardCapacity();
-		loadSDCardSectorSize();
-		loadSDCardPartitionSize();
-		loadSDCardFreePartitionSpace();
-		loadSDCardPartitionAllocationSize();
-		loadChipCores();
-		loadChipRevision();
-		loadChipFeatures();
-	}
-
-	init();
+// Auto-Update alle 5 Sekunden
+updateESPInfo();
+setInterval(updateESPInfo, 5000);
 </script>
 </body>
 </html>

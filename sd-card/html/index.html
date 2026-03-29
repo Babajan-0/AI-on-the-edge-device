@@ -132,6 +132,7 @@
         </li>
         <li style="width: 260px"><a href="#" onclick="loadPage('edit_config.html?v=$COMMIT_HASH');">Configuration</a></li>
       </ul>
+    </li>
 
     <li><a>Data<i class="arrow down"></i></a>
         <ul class="submenu">
@@ -161,7 +162,8 @@
         </ul>
     </li>
 	
-    <li id="ManualControl" style="display:none;"><a>Manual Control <i class="arrow down"></i></a> <!-- Workaround: Hide menu if no entry is available -->
+    <li id="ManualControl" style="display:none;">
+        <a>Manual Control <i class="arrow down"></i></a> <!-- Workaround: Hide menu if no entry is available -->
         <ul class="submenu" style="width: 300px">
             <li><a href="#" onclick="flow_start()">Start Round</a></li>
             <li id="HASendDiscovery" style="width: 300px" style="display:none;"><a href="#" onclick="HA_send_discovery()">Resend Homeassistant Discovery</a></li>
@@ -172,7 +174,6 @@
         <div style="font-size: 12px; color: white; padding-top: 20px;" id="system_date"></div>
     </li>
   </ul>
-</div>
 </div>
 
 <iframe title="maincontent" name="maincontent" class="iframe" id="maincontent"></iframe>
@@ -200,6 +201,7 @@
        </a>
     </div>
  </div> -->
+</div>
 
 <script type="text/javascript">
     updateTime();

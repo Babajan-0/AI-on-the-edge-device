@@ -153,12 +153,7 @@
 			loadValue("raw", "raw", "border-collapse: collapse; width: 100%");
 			loadValue("prevalue", "prevalue", "border-collapse: collapse; width: 100%");
 			loadValue("error", "error", "border-collapse: collapse; width: 100%");
-			loadStatus();
-			loadSntpDate();
-			loadCPUTemp();
-			loadRSSI();
-			loadUptime();
-			loadRoundCounter();
+			updateESPInfo();
 		}
 
 		function LoadROIImage(){
@@ -171,49 +166,17 @@
 			$('#timestamp').html("Last Page Refresh:" + (h + ":" + m + ":" + s));
 		}
 
-		function Refresh() {
-			setTimeout (function() {
-				LoadData();
-				LoadROIImage();
-				Refresh();
-			}, 300000);
-		}
+		function updateESPInfo() {
+			fetch(domainname + '/sysinfojson')
+				.then(resp => resp.json())
+				.then(espData => {
+					document.getElementById("statusflow").innerText = espData.FlowStatus;
+					document.getElementById("cputemp").innerText = ("CPU Temperature: " + espData.CpuTemp + "°C");
+					document.getElementById("sntp_date").innerText = ("Date/Time on device: " + espData.Date);
+					document.getElementById("uptime").innerText = ("Uptime: " + espData.Uptime);
+					document.getElementById("round").innerText = ("(Round: " + espData.Round + ")");
 
-		function loadStatus() {
-			url = domainname + '/statusflow';     
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function() {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-					$('#statusflow').html(_rsp);
-				}
-			}
-			
-			xhttp.open("GET", url, true);
-			xhttp.send();
-		}
-
-		function loadCPUTemp() {
-			url = domainname + '/cpu_temperature';     
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function() {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-					$('#cputemp').html("CPU Temperature: " +_rsp + "°C");
-				}
-			}
-			
-			xhttp.open("GET", url, true);
-			xhttp.send();
-		}
-
-		function loadRSSI() {
-			url = domainname + '/rssi';     
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function() {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-				
+					var _rsp = espData.RSSI;
 					if (_rsp >= -55) {
 						$('#rssi').html("WIFI Signal: Excellent (" + _rsp + "dBm)");
 					}
@@ -229,53 +192,8 @@
 					else {
 						$('#rssi').html("WIFI Signal: Unreliable (" + _rsp + "dBm)");
 					}
-				}
-			}
-			
-			xhttp.open("GET", url, true);
-			xhttp.send();		
-		}
-
-		function loadSntpDate() {
-			url = domainname + '/date';
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function () {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-					$('#sntp_date').html("Date/Time on device: " + _rsp);
-				}
-			}
-
-			xhttp.open("GET", url, true);
-			xhttp.send();
-		}
-
-		function loadUptime() {
-			url = domainname + '/uptime';     
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function() {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-					$('#uptime').html("Uptime: " + _rsp);
-				}
-			}
-			
-			xhttp.open("GET", url, true);
-			xhttp.send();
-		}
-
-		function loadRoundCounter() {
-			url = domainname + '/info?type=Round';     
-			var xhttp = new XMLHttpRequest();
-			xhttp.onreadystatechange = function() {
-				if (this.readyState == 4 && this.status == 200) {
-					var _rsp = xhttp.responseText;
-					$('#round').html("(Round: " + _rsp + ")");
-				}
-			}
-			
-			xhttp.open("GET", url, true);
-			xhttp.send();
+			})
+			.catch(err => console.error("Fehler beim Laden der ESP Daten:", err));
 		}
 
 		function loadValue(_type, _div, _style) {
@@ -326,12 +244,19 @@
 			xhttp.send();		
 		}
 
+		function Refresh() {
+			setTimeout (function() {
+				LoadData();
+				LoadROIImage();
+				Refresh();
+			}, 300000);
+		}
+
 		function init(){
 			Refresh();
 		}
 
 		init();
-
 	</script>
 </body>
 </html>

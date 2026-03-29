@@ -140,25 +140,25 @@ bool doflow(void)
 
 esp_err_t handler_get_heap(httpd_req_t *req)
 {
-    std::string zw = "Heap info:<br>" + getESPHeapInfo();
+    std::string temp_heap = "Heap info:<br>" + getESPHeapInfo();
 
 #ifdef TASK_ANALYSIS_ON
     char *pcTaskList = (char *)calloc_psram_heap(std::string(TAG) + "->pcTaskList", 1, sizeof(char) * 768, MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
     if (pcTaskList)
     {
         vTaskList(pcTaskList);
-        zw = zw + "<br><br>Task info:<br><pre>Name | State | Prio | Lowest stacksize | Creation order | CPU (-1=NoAffinity)<br>" + std::string(pcTaskList) + "</pre>";
+        temp_heap = temp_heap + "<br><br>Task info:<br><pre>Name | State | Prio | Lowest stacksize | Creation order | CPU (-1=NoAffinity)<br>" + std::string(pcTaskList) + "</pre>";
         free_psram_heap(std::string(TAG) + "->pcTaskList", pcTaskList);
     }
     else
     {
-        zw = zw + "<br><br>Task info:<br>ERROR - Allocation of TaskList buffer in PSRAM failed";
+        temp_heap = temp_heap + "<br><br>Task info:<br>ERROR - Allocation of TaskList buffer in PSRAM failed";
     }
 #endif
 
-    if (zw.length() > 0)
+    if (temp_heap.length() > 0)
     {
-        return send_response(req, zw.c_str());
+        return send_response(req, temp_heap.c_str());
     }
     else
     {

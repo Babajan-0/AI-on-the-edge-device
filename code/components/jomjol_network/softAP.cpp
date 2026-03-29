@@ -1,5 +1,4 @@
 #ifdef ENABLE_SOFTAP
-// if ENABLE_SOFTAP = disabled, set CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n in sdkconfig.defaults to save 28k of flash
 #include "defines.h"
 
 #include "softAP.h"

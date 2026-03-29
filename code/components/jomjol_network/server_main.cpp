@@ -13,7 +13,7 @@
 #include "connect_wlan.h"
 #include "read_wlanini.h"
 
-#include "version.h"
+#include "../main/version.h"
 
 #include "esp_wifi.h"
 
@@ -40,7 +40,7 @@ httpd_handle_t start_webserver(void)
     config.server_port = 80;
     config.ctrl_port = 32768;
     config.max_open_sockets = 5;
-    config.max_uri_handlers = 34;
+    config.max_uri_handlers = 35;
     config.max_resp_headers = 8;
     config.backlog_conn = 5;
     config.lru_purge_enable = true; // this cuts old connections if new ones are needed.
@@ -188,7 +188,7 @@ esp_err_t sysinfo_handler(httpd_req_t *req)
                        "\"gitbranch\": \"%s\","
                        "\"gittag\": \"%s\","
                        "\"gitrevision\": \"%s\","
-                       "\"html\": \"%s\","
+                       "\"htmlversion\": \"%s\","
                        "\"cputemp\": \"%d\","
                        "\"hostname\": \"%s\","
                        "\"IPv4\": \"%s\","
@@ -208,6 +208,110 @@ esp_err_t sysinfo_handler(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, buffer, len);
+}
+
+esp_err_t sysinfo_json_handler(httpd_req_t *req)
+{
+    esp_chip_info_t chipInfo;
+    esp_chip_info(&chipInfo);
+
+    HeapInfo heap = getESPHeapInfoAll();
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+
+    httpd_resp_sendstr_chunk(req, "{");
+
+    // Hilfsfunktion für String-Felder
+#define send_json_field(key, value, last)                                                 \
+    do                                                                                    \
+    {                                                                                     \
+        char tmp[256];                                                                    \
+        json_escape(tmp, sizeof(tmp), value);                                             \
+        char buf[300];                                                                    \
+        int l = snprintf(buf, sizeof(buf), "\"%s\":\"%s\"%s", key, tmp, last ? "" : ","); \
+        httpd_resp_sendstr_chunk(req, buf);                                               \
+    } while (0)
+
+    // Hilfsfunktion für numerische Felder
+#define send_json_num(key, value, last)                                                                 \
+    do                                                                                                  \
+    {                                                                                                   \
+        char buf[64];                                                                                   \
+        int l = snprintf(buf, sizeof(buf), "\"%s\":%lu%s", key, (unsigned long)value, last ? "" : ","); \
+        httpd_resp_sendstr_chunk(req, buf);                                                             \
+    } while (0)
+
+    // Hilfsfunktion für Heap-Felder in Bytes + MB + Prozent
+#define send_json_heap_mb(key, value, last)                                   \
+    do                                                                        \
+    {                                                                         \
+        char buf[128];                                                        \
+        double mb = (double)(value) / 1048576.0;                              \
+        int l = snprintf(buf, sizeof(buf), "\"%s\":\"%lu byte (%.2f MB)\"%s", \
+                         key, (unsigned long)value, mb, last ? "" : ",");     \
+        httpd_resp_sendstr_chunk(req, buf);                                   \
+    } while (0)
+
+    // ==== System ====
+    send_json_field("Date", getCurrentTimeString("%Y-%m-%d %H:%M:%S").c_str(), 0);
+    send_json_field("Starttime", starttime.c_str(), 0);
+    send_json_field("Uptime", getFormatedUptime(false).c_str(), 0);
+
+    send_json_field("FlowStatus", flowctrl.getActStatusWithTime()->c_str(), 0);
+    send_json_num("Round", getCountFlowRounds(), 0);
+    send_json_num("CpuTemp", (int)read_tempsensor(), 0);
+
+    // ==== Build ====
+    send_json_field("FirmwareVersion", libfive_git_version(), 0);
+    send_json_field("BuildTime", build_time(), 0);
+    send_json_field("HTMLVersion", getHTMLversion().c_str(), 0);
+
+    // ==== Chip ====
+    send_json_num("ChipCores", chipInfo.cores, 0);
+    send_json_num("ChipRevision", chipInfo.revision, 0);
+    send_json_num("ChipFeatures", chipInfo.features, 0);
+
+    // ==== Network ====
+    send_json_field("Hostname", wlan_config.hostname.c_str(), 0);
+    send_json_field("IP", wlan_config.ipaddress.c_str(), 0);
+    send_json_field("SSID", wlan_config.ssid.c_str(), 0);
+    send_json_field("RSSI", std::to_string(get_WIFI_RSSI()).c_str(), 0);
+
+    // ==== SD Card ====
+    send_json_field("SDCardManufacturer", getSDCardManufacturer().c_str(), 0);
+    send_json_field("SDCardName", getSDCardName().c_str(), 0);
+
+    // SD Card Kapazität zusätzlich in MB
+    char sdCapBuf[64];
+    snprintf(sdCapBuf, sizeof(sdCapBuf), "%s MB", getSDCardCapacity().c_str());
+    send_json_field("SDCardCapacity", sdCapBuf, 0);
+
+    snprintf(sdCapBuf, sizeof(sdCapBuf), "%s byte", getSDCardSectorSize().c_str());
+    send_json_field("SDCardSectorSize", sdCapBuf, 0);
+
+    snprintf(sdCapBuf, sizeof(sdCapBuf), "%s MB", getSDCardPartitionSize().c_str());
+    send_json_field("SDCardPartitionSize", sdCapBuf, 0);
+
+    snprintf(sdCapBuf, sizeof(sdCapBuf), "%s MB", getSDCardFreePartitionSpace().c_str());
+    send_json_field("SDCardFreePartitionSpace", sdCapBuf, 0);
+
+    snprintf(sdCapBuf, sizeof(sdCapBuf), "%s byte", getSDCardPartitionAllocationSize().c_str());
+    send_json_field("SDCardPartitionAllocationSize", sdCapBuf, 0);
+
+    // ==== Heap Info (Bytes + MB + Prozent) ====
+    send_json_heap_mb("RAMTotalFree", heap.RAMTotalFree, 0);
+    send_json_heap_mb("ExtRAMFree", heap.ExtRAMFree, 0);
+    send_json_heap_mb("ExtRAMLargestFree", heap.ExtRAMLargestFree, 0);
+    send_json_heap_mb("ExtRAMMinFree", heap.ExtRAMMinFree, 0);
+    send_json_heap_mb("IntRAMFree", heap.IntRAMFree, 0);
+    send_json_heap_mb("IntRAMLargestFree", heap.IntRAMLargestFree, 0);
+    send_json_heap_mb("IntRAMMinFree", heap.IntRAMMinFree, 1);
+
+    httpd_resp_sendstr_chunk(req, "}");
+    httpd_resp_sendstr_chunk(req, NULL);
+
+    return ESP_OK;
 }
 
 /* An HTTP GET handler */
@@ -431,6 +535,14 @@ void register_server_main_uri(httpd_handle_t server, const char *base_path)
         .user_ctx = server_data,
     };
     httpd_register_uri_handler(server, &sysinfo_handle);
+
+    httpd_uri_t sysinfo_json_handle = {
+        .uri = "/sysinfojson",
+        .method = HTTP_GET,
+        .handler = APPLY_BASIC_AUTH_FILTER(sysinfo_json_handler),
+        .user_ctx = server_data,
+    };
+    httpd_register_uri_handler(server, &sysinfo_json_handle);
 
     httpd_uri_t starttime_tmp_handle = {
         .uri = "/starttime",

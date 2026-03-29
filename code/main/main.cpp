@@ -1,4 +1,4 @@
-#include "../../include/defines.h"
+#include "../include/defines.h"
 
 #include <iostream>
 #include <string>

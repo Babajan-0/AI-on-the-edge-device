@@ -24,7 +24,7 @@ ClassFlowCNNGeneral::ClassFlowCNNGeneral(ClassFlowAlignment *_flowalign, t_CNNTy
     string cnnmodelfile = "";
     modelxsize = 1;
     modelysize = 1;
-    CNNGoodThreshold = 0.0;
+    CNNGoodThreshold = 0.0f;
     ListFlowControl = NULL;
     previousElement = NULL;
     SaveAllFiles = false;
@@ -38,14 +38,14 @@ ClassFlowCNNGeneral::ClassFlowCNNGeneral(ClassFlowAlignment *_flowalign, t_CNNTy
 
 string ClassFlowCNNGeneral::getReadout(int _analog = 0, bool _extendedResolution, int prev, float _before_narrow_Analog, float AnalogToDigitTransitionStart)
 {
-    string result = "";
-
     if (GENERAL[_analog]->ROI.size() == 0)
     {
-        return result;
+        return "";
     }
 
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "getReadout _analog=" + std::to_string(_analog) + ", _extendedResolution=" + std::to_string(_extendedResolution) + ", prev=" + std::to_string(prev));
+
+    string result = "";
 
     if (CNNType == Analogue || CNNType == Analogue100)
     {
@@ -264,7 +264,8 @@ int ClassFlowCNNGeneral::PointerEvalAnalogToDigitNew(float number, float numeral
     // Within the digit inequalities
     if ((result_after_decimal_point >= (10 - Digit_Uncertainty * 10)) // Band around the digit --> Round off, as digit reaches inaccuracy in the frame
         || (eval_predecessors <= 4 && result_after_decimal_point >= 6))
-    { // or digit runs after (analogue =0..4, digit >=6)
+    { 
+        // or digit runs after (analogue =0..4, digit >=6)
         result = (int)(round(number) + 10) % 10;
         roundedUp = true;
         // before/ after decimal point, because we adjust the number based on the uncertainty.
@@ -292,7 +293,6 @@ int ClassFlowCNNGeneral::PointerEvalAnalogToDigitNew(float number, float numeral
 
 int ClassFlowCNNGeneral::PointerEvalAnalogNew(float number, int numeral_preceder)
 {
-    float number_min, number_max;
     int result;
 
     if (numeral_preceder == -1)
@@ -302,8 +302,8 @@ int ClassFlowCNNGeneral::PointerEvalAnalogNew(float number, int numeral_preceder
         return result;
     }
 
-    number_min = number - Analog_error / 10.0;
-    number_max = number + Analog_error / 10.0;
+    float number_min = number - Analog_error / 10.0;
+    float number_max = number + Analog_error / 10.0;
 
     if ((int)floor(number_max) - (int)floor(number_min) != 0)
     {
@@ -492,7 +492,6 @@ general *ClassFlowCNNGeneral::GetGENERAL(string _name, bool _create = true)
 
     roi *neuroi = new roi;
     neuroi->name = _roi;
-
     _ret->ROI.push_back(neuroi);
 
     ESP_LOGD(TAG, "GetGENERAL - GENERAL %s - roi %s - CCW: %d", _analog.c_str(), _roi.c_str(), neuroi->CCW);
@@ -502,21 +501,21 @@ general *ClassFlowCNNGeneral::GetGENERAL(string _name, bool _create = true)
 
 string ClassFlowCNNGeneral::getHTMLSingleStep(string host)
 {
-    string result, zw;
-    std::vector<HTMLInfo *> htmlinfo;
+    string temp_result;
 
-    result = "<p>Found ROIs: </p> <p><img src=\"" + host + "/img_tmp/alg_roi.jpg\"></p>\n";
+    string result = "<p>Found ROIs: </p> <p><img src=\"" + host + "/img_tmp/alg_roi.jpg\"></p>\n";
     result = result + "Analog Pointers: <p> ";
 
+    std::vector<HTMLInfo *> htmlinfo;
     htmlinfo = GetHTMLInfo();
 
     for (int i = 0; i < htmlinfo.size(); ++i)
     {
         std::stringstream stream;
         stream << std::fixed << std::setprecision(1) << htmlinfo[i]->val;
-        zw = stream.str();
+        temp_result = stream.str();
 
-        result = result + "<img src=\"" + host + "/img_tmp/" + htmlinfo[i]->filename + "\"> " + zw;
+        result = result + "<img src=\"" + host + "/img_tmp/" + htmlinfo[i]->filename + "\"> " + temp_result;
         delete htmlinfo[i];
     }
 
@@ -604,9 +603,9 @@ bool ClassFlowCNNGeneral::doAlignAndCut(string time)
     return true;
 }
 
-void ClassFlowCNNGeneral::DrawROI(CImageBasis *_zw)
+void ClassFlowCNNGeneral::DrawROI(CImageBasis *temp_image)
 {
-    if (_zw->ImageOkay())
+    if (temp_image->ImageOkay())
     {
         if (CNNType == Analogue || CNNType == Analogue100)
         {
@@ -618,10 +617,10 @@ void ClassFlowCNNGeneral::DrawROI(CImageBasis *_zw)
             {
                 for (int i = 0; i < GENERAL[_ana]->ROI.size(); ++i)
                 {
-                    _zw->drawRect(GENERAL[_ana]->ROI[i]->posx, GENERAL[_ana]->ROI[i]->posy, GENERAL[_ana]->ROI[i]->deltax, GENERAL[_ana]->ROI[i]->deltay, r, g, b, 1);
-                    _zw->drawEllipse((int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), (int)(GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->deltay / 2), r, g, b, 2);
-                    _zw->drawLine((int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)GENERAL[_ana]->ROI[i]->posy, (int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay), r, g, b, 2);
-                    _zw->drawLine((int)GENERAL[_ana]->ROI[i]->posx, (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), (int)GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax, (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), r, g, b, 2);
+                    temp_image->drawRect(GENERAL[_ana]->ROI[i]->posx, GENERAL[_ana]->ROI[i]->posy, GENERAL[_ana]->ROI[i]->deltax, GENERAL[_ana]->ROI[i]->deltay, r, g, b, 1);
+                    temp_image->drawEllipse((int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), (int)(GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->deltay / 2), r, g, b, 2);
+                    temp_image->drawLine((int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)GENERAL[_ana]->ROI[i]->posy, (int)(GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax / 2), (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay), r, g, b, 2);
+                    temp_image->drawLine((int)GENERAL[_ana]->ROI[i]->posx, (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), (int)GENERAL[_ana]->ROI[i]->posx + GENERAL[_ana]->ROI[i]->deltax, (int)(GENERAL[_ana]->ROI[i]->posy + GENERAL[_ana]->ROI[i]->deltay / 2), r, g, b, 2);
                 }
             }
         }
@@ -631,7 +630,7 @@ void ClassFlowCNNGeneral::DrawROI(CImageBasis *_zw)
             {
                 for (int i = 0; i < GENERAL[_dig]->ROI.size(); ++i)
                 {
-                    _zw->drawRect(GENERAL[_dig]->ROI[i]->posx, GENERAL[_dig]->ROI[i]->posy, GENERAL[_dig]->ROI[i]->deltax, GENERAL[_dig]->ROI[i]->deltay, 0, 0, (255 - _dig * 100), 2);
+                    temp_image->drawRect(GENERAL[_dig]->ROI[i]->posx, GENERAL[_dig]->ROI[i]->posy, GENERAL[_dig]->ROI[i]->deltax, GENERAL[_dig]->ROI[i]->deltay, 0, 0, (255 - _dig * 100), 2);
                 }
             }
         }
@@ -688,15 +687,14 @@ bool ClassFlowCNNGeneral::getNetworkParameter()
             CNNType = Digit;
             ESP_LOGD(TAG, "TFlite-Type set to Digit");
             break;
-            /*            case 20:
-                            CNNType = DigitHyprid10;
-                            ESP_LOGD(TAG, "TFlite-Type set to DigitHyprid10");
-                            break;
-            */
-            //            case 22:
-            //                CNNType = DigitHyprid;
-            //                ESP_LOGD(TAG, "TFlite-Type set to DigitHyprid");
-            //                break;
+        // case 20:
+        //     CNNType = DigitHyprid10;
+        //     ESP_LOGD(TAG, "TFlite-Type set to DigitHyprid10");
+        //     break;
+        // case 22:
+        //     CNNType = DigitHyprid;
+        //     ESP_LOGD(TAG, "TFlite-Type set to DigitHyprid");
+        //     break;
         case 100:
             if (modelxsize == 32 && modelysize == 32)
             {
@@ -725,14 +723,12 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
         return true;
     }
 
-    string logPath = CreateLogFolder(time);
-
     CTfLiteClass *tflite = new CTfLiteClass;
-    string zwcnn = "/sdcard" + cnnmodelfile;
-    zwcnn = FormatFileName(zwcnn);
-    ESP_LOGD(TAG, "%s", zwcnn.c_str());
+    string temp_model = "/sdcard" + cnnmodelfile;
+    temp_model = FormatFileName(temp_model);
+    ESP_LOGD(TAG, "%s", temp_model.c_str());
 
-    if (!tflite->LoadModel(zwcnn))
+    if (!tflite->LoadModel(temp_model))
     {
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Can't load tflite model " + cnnmodelfile + " -> Exec aborted this round!");
         LogFile.WriteHeapInfo("doNeuralNetwork-LoadModel");
@@ -748,31 +744,29 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
         return false;
     }
 
+    string logPath = CreateLogFolder(time);
+
     // For each NUMBER
     for (int n = 0; n < GENERAL.size(); ++n)
     {
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "Processing Number '" + GENERAL[n]->name + "'");
+
         // For each ROI
         for (int roi = 0; roi < GENERAL[n]->ROI.size(); ++roi)
         {
             LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "ROI #" + std::to_string(roi) + " - TfLite");
-            // ESP_LOGD(TAG, "General %d - TfLite", i);
 
             switch (CNNType)
             {
             case Analogue:
                 LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "CNN Type: Analogue");
                 {
-                    float f1, f2;
-                    f1 = 0;
-                    f2 = 0;
-
                     tflite->LoadInputImageBasis(GENERAL[n]->ROI[roi]->image);
                     tflite->Invoke();
                     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "After Invoke");
 
-                    f1 = tflite->GetOutputValue(0);
-                    f2 = tflite->GetOutputValue(1);
+                    float f1 = tflite->GetOutputValue(0);
+                    float f2 = tflite->GetOutputValue(1);
                     float result = fmod(fast_atan2(f1, f2) / (M_PI * 2) + 2, 1);
 
                     if (GENERAL[n]->ROI[roi]->CCW)
@@ -820,23 +814,20 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
             case DoubleHyprid10:
             {
                 LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "CNN Type: DoubleHyprid10");
-                int _num, _numplus, _numminus;
-                float _val, _valplus, _valminus;
-                float _fit;
-                float _result_save_file;
 
                 tflite->LoadInputImageBasis(GENERAL[n]->ROI[roi]->image);
                 tflite->Invoke();
                 LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "After Invoke");
 
-                _num = tflite->GetOutClassification(0, 9);
-                _numplus = (_num + 1) % 10;
-                _numminus = (_num - 1 + 10) % 10;
+                int _num = tflite->GetOutClassification(0, 9);
+                int _numplus = (_num + 1) % 10;
+                int _numminus = (_num - 1 + 10) % 10;
 
-                _val = tflite->GetOutputValue(_num);
-                _valplus = tflite->GetOutputValue(_numplus);
-                _valminus = tflite->GetOutputValue(_numminus);
+                float _val = tflite->GetOutputValue(_num);
+                float _valplus = tflite->GetOutputValue(_numplus);
+                float _valminus = tflite->GetOutputValue(_numminus);
 
+                float _fit = 0.0f;
                 float result = _num;
 
                 if (_valplus > _valminus)
@@ -860,20 +851,20 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
                     result = result + 10;
                 }
 
-                string zw = "_num (p, m): " + to_string(_num) + " " + to_string(_numplus) + " " + to_string(_numminus);
-                zw = zw + " _val (p, m): " + to_string(_val) + " " + to_string(_valplus) + " " + to_string(_valminus);
-                zw = zw + " result: " + to_string(result) + " _fit: " + to_string(_fit);
-                LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, zw);
+                string temp_string = "_num (p, m): " + to_string(_num) + " " + to_string(_numplus) + " " + to_string(_numminus);
+                temp_string = temp_string + " _val (p, m): " + to_string(_val) + " " + to_string(_valplus) + " " + to_string(_valminus);
+                temp_string = temp_string + " result: " + to_string(result) + " _fit: " + to_string(_fit);
+                LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, temp_string);
 
-                _result_save_file = result;
+                float _result_save_file = result;
 
                 if (_fit < CNNGoodThreshold)
                 {
                     GENERAL[n]->ROI[roi]->isReject = true;
                     result = -1;
                     _result_save_file += 100; // In case fit is not sufficient, the result should still be saved with "-10x.y".
-                    string zw = "Value Rejected due to Threshold (Fit: " + to_string(_fit) + ", Threshold: " + to_string(CNNGoodThreshold) + ")";
-                    LogFile.WriteToFile(ESP_LOG_WARN, TAG, zw);
+                    string temp_string = "Value Rejected due to Threshold (Fit: " + to_string(_fit) + ", Threshold: " + to_string(CNNGoodThreshold) + ")";
+                    LogFile.WriteToFile(ESP_LOG_WARN, TAG, temp_string);
                 }
                 else
                 {
@@ -904,13 +895,11 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
             case Analogue100:
             {
                 LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "CNN Type: Digit100 or Analogue100");
-                int _num;
-                float _result_save_file;
 
                 tflite->LoadInputImageBasis(GENERAL[n]->ROI[roi]->image);
                 tflite->Invoke();
 
-                _num = tflite->GetOutClassification();
+                int _num = tflite->GetOutClassification();
 
                 if (GENERAL[n]->ROI[roi]->CCW)
                 {
@@ -921,7 +910,7 @@ bool ClassFlowCNNGeneral::doNeuralNetwork(string time)
                     GENERAL[n]->ROI[roi]->result_float = (float)_num / 10.0;
                 }
 
-                _result_save_file = GENERAL[n]->ROI[roi]->result_float;
+                float _result_save_file = GENERAL[n]->ROI[roi]->result_float;
 
                 GENERAL[n]->ROI[roi]->isReject = false;
 
@@ -987,31 +976,31 @@ std::vector<HTMLInfo *> ClassFlowCNNGeneral::GetHTMLInfo()
                 }
             }
 
-            HTMLInfo *zw = new HTMLInfo;
+            HTMLInfo *temp_info = new HTMLInfo;
             if (GENERAL[_ana]->name == "default")
             {
-                zw->filename = GENERAL[_ana]->ROI[i]->name + ".jpg";
-                zw->filename_org = GENERAL[_ana]->ROI[i]->name + ".jpg";
+                temp_info->filename = GENERAL[_ana]->ROI[i]->name + ".jpg";
+                temp_info->filename_org = GENERAL[_ana]->ROI[i]->name + ".jpg";
             }
             else
             {
-                zw->filename = GENERAL[_ana]->name + "_" + GENERAL[_ana]->ROI[i]->name + ".jpg";
-                zw->filename_org = GENERAL[_ana]->name + "_" + GENERAL[_ana]->ROI[i]->name + ".jpg";
+                temp_info->filename = GENERAL[_ana]->name + "_" + GENERAL[_ana]->ROI[i]->name + ".jpg";
+                temp_info->filename_org = GENERAL[_ana]->name + "_" + GENERAL[_ana]->ROI[i]->name + ".jpg";
             }
 
             if (CNNType == Digit)
             {
-                zw->val = GENERAL[_ana]->ROI[i]->result_klasse;
+                temp_info->val = GENERAL[_ana]->ROI[i]->result_klasse;
             }
             else
             {
-                zw->val = GENERAL[_ana]->ROI[i]->result_float;
+                temp_info->val = GENERAL[_ana]->ROI[i]->result_float;
             }
 
-            zw->image = GENERAL[_ana]->ROI[i]->image;
-            zw->image_org = GENERAL[_ana]->ROI[i]->image_org;
+            temp_info->image = GENERAL[_ana]->ROI[i]->image;
+            temp_info->image_org = GENERAL[_ana]->ROI[i]->image_org;
 
-            result.push_back(zw);
+            result.push_back(temp_info);
         }
     }
 
@@ -1047,55 +1036,56 @@ void ClassFlowCNNGeneral::UpdateNameNumbers(std::vector<std::string> *_name_numb
 {
     for (int _dig = 0; _dig < GENERAL.size(); _dig++)
     {
-        std::string _name = GENERAL[_dig]->name;
+        std::string temp_name = GENERAL[_dig]->name;
         bool found = false;
 
         for (int i = 0; i < (*_name_numbers).size(); ++i)
         {
-            if ((*_name_numbers)[i] == _name)
+            if ((*_name_numbers)[i] == temp_name)
             {
                 found = true;
             }
         }
         if (!found)
         {
-            (*_name_numbers).push_back(_name);
+            (*_name_numbers).push_back(temp_name);
         }
     }
 }
 
 string ClassFlowCNNGeneral::getReadoutRawString(int _analog)
 {
-    string rt = "";
-
     if (_analog >= GENERAL.size() || GENERAL[_analog] == NULL || GENERAL[_analog]->ROI.size() == 0)
     {
-        return rt;
+        return "";
     }
+
+    string temp_result = "";
 
     for (int i = 0; i < GENERAL[_analog]->ROI.size(); ++i)
     {
         if (CNNType == Analogue || CNNType == Analogue100)
         {
-            rt = rt + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_float, 1);
+            temp_result = temp_result + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_float, 1);
         }
 
         if (CNNType == Digit)
         {
             if (GENERAL[_analog]->ROI[i]->result_klasse >= 10)
             {
-                rt = rt + ",N";
+                temp_result = temp_result + ",N";
             }
             else
             {
-                rt = rt + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_klasse, 0);
+                temp_result = temp_result + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_klasse, 0);
             }
         }
 
         if ((CNNType == DoubleHyprid10) || (CNNType == Digit100))
         {
-            rt = rt + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_float, 1);
+            temp_result = temp_result + "," + RundeOutput(GENERAL[_analog]->ROI[i]->result_float, 1);
         }
     }
-    return rt;
+
+    return temp_result;
 }

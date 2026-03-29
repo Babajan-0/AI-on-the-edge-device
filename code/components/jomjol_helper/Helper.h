@@ -28,6 +28,17 @@ using namespace std;
 #define ets_delay_us(a) esp_rom_delay_us(a)
 #endif
 
+typedef struct
+{
+   size_t RAMTotalFree;
+   size_t ExtRAMFree;
+   size_t ExtRAMLargestFree;
+   size_t ExtRAMMinFree;
+   size_t IntRAMFree;
+   size_t IntRAMLargestFree;
+   size_t IntRAMMinFree;
+} HeapInfo;
+
 /* Error bit fields One bit per error Make sure it matches https://jomjol.github.io/AI-on-the-edge-device-docs/Error-Codes */
 enum SystemStatusFlag_t
 {                                           // One bit per error
@@ -95,6 +106,7 @@ std::vector<string> SplitLineHelper(std::string input, std::string _delimiter);
 std::vector<std::string> SplitLine(std::string input, std::string delimiter = " =, \t");
 
 ///////////////////////////
+HeapInfo getESPHeapInfoAll();
 size_t getInternalESPHeapSize();
 size_t getESPHeapSize();
 string getESPHeapInfo();
@@ -125,6 +137,7 @@ std::string getFormatedUptime(bool compact);
 const char *get404(void);
 
 std::string UrlDecode(const std::string &value);
+size_t json_escape(char *dst, size_t dst_size, const char *src);
 
 void replaceAll(std::string &s, const std::string &toReplace, const std::string &replaceWith);
 bool replaceString(std::string &s, std::string const &toReplace, std::string const &replaceWith);
